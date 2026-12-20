@@ -1,6 +1,8 @@
 services:
   boot-stack-manager:
     container_name: boot-stack-manager
+    # Builds on this machine, so it works on Intel/AMD and ARM alike.
+    # To pull the prebuilt multi-arch image instead, use ghcr.io/billyj80/boot-stack-manager:latest and remove "build: .".
     image: boot-stack-manager:latest
     build: .
     restart: unless-stopped
@@ -20,7 +22,7 @@ services:
       - ./data:/data
 x-casaos:
   hostname: ""
-  icon: https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/docker.png
+  icon: https://raw.githubusercontent.com/billyj80/boot-stack-manager/refs/heads/main/public/icon.svg
   id: boot.stackmanager
   index: /
   main: boot-stack-manager

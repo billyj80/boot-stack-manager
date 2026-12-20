@@ -38,6 +38,10 @@ journalctl -u owncloud.service -n 20
 - Login page, optional two-factor authentication (TOTP + recovery codes), failed-login lockout and an HTTPS-only switch, as in Tailscale HTTPS Manager.
 - Units are named `bootstack-<name>.service` / `.timer` (change with `UNIT_PREFIX`), so they never overwrite your own units.
 
+## Support
+
+Settings → **Support** has a Buy me a coffee button (<https://buymeacoffee.com/billyj>) and a GitHub link.
+
 ## Security note
 
 To reach the host's systemd the container runs **`privileged: true`** with **`pid: host`** and uses `nsenter` to run `systemctl`, `journalctl` and `docker` in the host's namespaces. That is root on the host. Keep the dashboard on a trusted LAN or behind HTTPS (for example Tailscale Serve), use a long unique password, turn on 2FA, and never expose port 7779 publicly.
@@ -48,6 +52,15 @@ To reach the host's systemd the container runs **`privileged: true`** with **`pi
 2. Edit `docker-compose.yml` (or `zima-compose.yml` for CasaOS import): set `MANAGER_PASSWORD` and a random `SESSION_SECRET` (32+ characters).
 3. Run `docker compose up -d --build`.
 4. Open `http://ZIMAOS-IP:7779`, sign in as `admin`.
+
+### Prebuilt Docker image
+
+A GitHub Actions workflow (`.github/workflows/docker-publish.yml`) builds a multi-architecture image (`linux/amd64`, `linux/arm64`, `linux/arm/v7`) and publishes it to GitHub Container Registry as `ghcr.io/billyj80/boot-stack-manager`, tagged with the version from `package.json` and `latest`. It runs on every push to `main`, on `v*` tags and manually from the Actions tab.
+
+- `zima-compose.yml` already uses `ghcr.io/billyj80/boot-stack-manager:latest`, so CasaOS / ZimaOS pulls it instead of building.
+- In `docker-compose.yml`, set `image: ghcr.io/billyj80/boot-stack-manager:latest` and remove the `build: .` line to use it.
+- If the package is private, make it public under the repository's *Packages* settings, or run `docker login ghcr.io` on the host.
+- Source and issues: <https://github.com/billyj80/boot-stack-manager>.
 
 | Setting | Purpose |
 | --- | --- |
