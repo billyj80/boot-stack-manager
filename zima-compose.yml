@@ -1,0 +1,31 @@
+services:
+  boot-stack-manager:
+    container_name: boot-stack-manager
+    image: boot-stack-manager:latest
+    build: .
+    restart: unless-stopped
+    # Needed so the manager can run systemctl / journalctl / docker on the HOST via nsenter.
+    privileged: true
+    pid: host
+    ports:
+      - "7779:8080"
+    environment:
+      MANAGER_USER: "admin"
+      MANAGER_PASSWORD: "CHANGE-THIS-TO-A-LONG-RANDOM-PASSWORD"
+      SESSION_SECRET: "CHANGE-THIS-TO-A-RANDOM-STRING-OF-AT-LEAST-32-CHARACTERS"
+      CONFIG_DIR: "/data"
+      DOCKER_BIN: "/usr/bin/docker"                       # docker path on the host
+      SCAN_DIRS: "/DATA/.casaos/apps,/DATA/AppData"       # where "Browse" looks for compose files (host paths)
+    volumes:
+      - /DATA/AppData/boot-stack-manager-data:/data
+x-casaos:
+  hostname: ""
+  icon: https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/docker.png
+  id: boot.stackmanager
+  index: /
+  main: boot-stack-manager
+  port_map: "7779"
+  scheme: http
+  title:
+    custom: boot-stack-manager
+name: boot-stack-manager

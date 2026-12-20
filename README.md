@@ -1,2 +1,76 @@
-# boot-stack-manager
+# Boot Stack Manager for ZimaOS / CasaOS
+
 A small, password-protected web UI that replaces hand-written systemd boot scripts. For each Docker Compose stack it creates a `.service` + `.timer` pair on the **host**, so the stack starts a chosen number of minutes after boot.
+
+It automates exactly this manual setup (example: ownCloud):
+
+```bash
+# /etc/systemd/system/owncloud.service
+[Unit]
+Description=Start ownCloud stack
+After=docker.service network-online.target
+Requires=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker compose -f /DATA/.casaos/apps/cloud-owncloud/docker-compose.yml -p cloud-owncloud up -d
+
+# /etc/systemd/system/owncloud.timer
+[Unit]
+Description=Start ownCloud 5 min after boot
+[Timer]
+OnBootSec=5min
+[Install]
+WantedBy=timers.target
+
+systemctl daemon-reload
+systemctl enable owncloud.timer
+systemctl start owncloud.service
+journalctl -u owncloud.service -n 20
+```
+
+## Features
+
+- **Existing stack detection**: the **Found on this host** list under *Boot stacks* shows hand-written systemd units that run `docker compose -f … -p … up` and already have a timer with a boot delay (`OnBootSec`), like the `owncloud.service` / `owncloud.timer` above. Stacks without a delay are not listed. **Import** creates a managed `bootstack-<name>` timer with the same delay (editable) and disables the old timer so the stack is not started twice; the old unit files are left in place. **Rescan** refreshes the list.
+- Add a stack: pick a compose file (**Browse** scans `/DATA/.casaos/apps` and `/DATA/AppData`) or type the path, set the project name and the delay in minutes.
+- **Reorder stacks**: drag a card by its handle (or anywhere on it with a mouse), or focus the handle and press Arrow Up / Arrow Down. The order is saved to `stacks.json`. Same behaviour as Tailscale HTTPS Manager.
+- Per stack: **Start now**, **Stop** (`docker compose stop`), **Logs** (`journalctl -u … -n 80`, with Refresh), **Enable/Disable timer**, **Change delay**, **Remove**.
+- Live status: running containers, boot timer on/off, result and time of the last run, missing compose file / unit files.
+- Login page, optional two-factor authentication (TOTP + recovery codes), failed-login lockout and an HTTPS-only switch, as in Tailscale HTTPS Manager.
+- Units are named `bootstack-<name>.service` / `.timer` (change with `UNIT_PREFIX`), so they never overwrite your own units.
+
+## Security note
+
+To reach the host's systemd the container runs **`privileged: true`** with **`pid: host`** and uses `nsenter` to run `systemctl`, `journalctl` and `docker` in the host's namespaces. That is root on the host. Keep the dashboard on a trusted LAN or behind HTTPS (for example Tailscale Serve), use a long unique password, turn on 2FA, and never expose port 7779 publicly.
+
+## Deploy on ZimaOS
+
+1. Copy this folder to e.g. `/DATA/AppData/boot-stack-manager`.
+2. Edit `docker-compose.yml` (or `zima-compose.yml` for CasaOS import): set `MANAGER_PASSWORD` and a random `SESSION_SECRET` (32+ characters).
+3. Run `docker compose up -d --build`.
+4. Open `http://ZIMAOS-IP:7779`, sign in as `admin`.
+
+| Setting | Purpose |
+| --- | --- |
+| `MANAGER_USER` / `MANAGER_PASSWORD` | Dashboard login. |
+| `SESSION_SECRET` | Signs session cookies, 32+ random characters, keep stable. |
+| `DOCKER_BIN` | Path of `docker` on the host, written into `ExecStart` (default `/usr/bin/docker`). Check with `which docker`. |
+| `SCAN_DIRS` | Comma-separated host folders searched (3 levels deep) by **Browse**. |
+| `UNIT_PREFIX` / `UNIT_DIR` | Unit name prefix (default `bootstack-`) and unit folder (default `/etc/systemd/system`). |
+| `ALLOW_HTTP` | Set to `true` to override **Block HTTP** if you are locked out. |
+| `./data` | Stores `stacks.json` and `settings.json`. Use an absolute path outside the app folder on ZimaOS (see `zima-compose.yml`). |
+
+## Behaviour notes
+
+- **The timer is enabled for the next boot, not started immediately.** `systemctl enable --now` on an `OnBootSec=` timer fires at once when the machine has already been up longer than the delay, which would start the stack unexpectedly. Use **Start now** (or the checkbox when adding) to run it right away.
+- Changing the delay rewrites the timer file; it applies from the next boot.
+- **Remove** deletes the unit files and the timer link. It does not stop or delete the containers.
+- Detection only lists units with exactly one `-f` compose file that exists on the host. Anything else can still be added by hand.
+- Compose project names are matched lower-cased against the `com.docker.compose.project` label to count running containers.
+- File paths must be absolute, end in `.yml`/`.yaml`, and contain no spaces.
+
+## Troubleshooting
+
+- *"Cannot reach the host"*: the container needs `privileged: true` and `pid: host`.
+- *Last run failed*: open **Logs**; common causes are a wrong `DOCKER_BIN` or an invalid compose file.
+- Manual check on the host: `systemctl list-timers 'bootstack-*'` and `journalctl -u bootstack-NAME.service`.
+- Locked out of 2FA: use a recovery code, or stop the container and delete the `"twoFactor"` entry in `data/settings.json`.

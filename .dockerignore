@@ -1,0 +1,6 @@
+node_modules
+data
+.git
+.github
+*.zip
+npm-debug.log
