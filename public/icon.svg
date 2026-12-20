@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Warstwa_1" xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 256 256">
+  <!-- Generator: Adobe Illustrator 30.4.0, SVG Export Plug-In . SVG Version: 2.1.4 Build 226)  -->
+  <defs>
+    <style>
+      .st0 {
+        stroke: url(#Gradient_bez_nazwy_2);
+      }
+
+      .st0, .st1, .st2 {
+        stroke-linecap: round;
+      }
+
+      .st0, .st2 {
+        stroke-width: 23px;
+      }
+
+      .st1 {
+        stroke: #fff;
+        stroke-linejoin: round;
+        stroke-width: 10px;
+      }
+
+      .st1, .st2 {
+        fill: none;
+      }
+
+      .st2 {
+        stroke: url(#Gradient_bez_nazwy_3);
+      }
+
+      .st3 {
+        fill: url(#Gradient_bez_nazwy1);
+      }
+
+      .st4 {
+        fill: url(#Gradient_bez_nazwy_4);
+      }
+
+      .st5 {
+        display: none;
+        fill: url(#Gradient_bez_nazwy);
+      }
+    </style>
+    <linearGradient id="Gradient_bez_nazwy" data-name="Gradient bez nazwy" x1="-673.36" y1="4.58" x2="-672.36" y2="5.58" gradientTransform="translate(172380 -1171.9963) scale(256)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset=".58" stop-color="#f7f9ff"/>
+      <stop offset="1" stop-color="#eef2ff"/>
+    </linearGradient>
+    <linearGradient id="Gradient_bez_nazwy1" data-name="Gradient bez nazwy" x1="-505.02" y1="545.45" x2="-504.02" y2="544.45" gradientTransform="translate(129285 139636.84) scale(256 -256)" xlink:href="#Gradient_bez_nazwy"/>
+    <linearGradient id="Gradient_bez_nazwy_2" data-name="Gradient bez nazwy 2" x1="113.96" y1="178.9" x2="136.96" y2="178.9" gradientTransform="translate(0 255.89) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#40dfff"/>
+      <stop offset="1" stop-color="#4075ff"/>
+    </linearGradient>
+    <linearGradient id="Gradient_bez_nazwy_3" data-name="Gradient bez nazwy 3" x1="37.49" y1="116.6" x2="213.42" y2="116.6" gradientTransform="translate(0 255.89) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#40dfff"/>
+      <stop offset="1" stop-color="#4075ff"/>
+    </linearGradient>
+    <linearGradient id="Gradient_bez_nazwy_4" data-name="Gradient bez nazwy 4" x1="149.35" y1="61.82" x2="235.37" y2="61.82" gradientTransform="translate(0 255.89) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#40dfff"/>
+      <stop offset="1" stop-color="#4075ff"/>
+    </linearGradient>
+  </defs>
+  <rect class="st5" y="0" width="256" height="256" rx="38" ry="38"/>
+  <rect class="st3" x=".5" y=".39" width="256" height="256" rx="38" ry="38"/>
+  <path class="st0" d="M125.46,36.37v81.24"/>
+  <path class="st2" d="M75.28,72.21c-31.86,27.71-35.23,76.01-7.52,107.87,27.71,31.86,76.01,35.23,107.87,7.52s35.23-76.01,7.52-107.87c-2.33-2.68-4.84-5.19-7.52-7.52"/>
+  <circle class="st4" cx="192.36" cy="194.07" r="43.01"/>
+  <path class="st1" d="M192.36,170.18v23.89l16.73,9.56"/>
+</svg>

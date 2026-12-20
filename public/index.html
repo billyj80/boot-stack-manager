@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boot Stack Manager</title>
+<meta name="theme-color" content="#10151f">
+<meta name="description" content="Manage systemd boot timers that start Docker Compose stacks.">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
+<style>
+:root{color-scheme:dark;--bg:#10151f;--panel:#192231;--panel2:#202c3d;--line:#2c3a4e;--text:#edf3fb;--muted:#9aa9bc;--blue:#35b8ed;--green:#35c98b;--red:#f07178}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Inter,system-ui,Segoe UI,sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:34px 22px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}
+.brand{display:flex;align-items:center;gap:14px}.logo{width:54px;height:54px;flex:0 0 54px;border-radius:15px;background:transparent;border:0;display:grid;place-items:center;overflow:hidden;box-shadow:none}.logo img{display:block;width:100%;height:100%;object-fit:cover;padding:0;border:0;background:transparent}
+h1{font-size:23px;letter-spacing:-.5px;margin:0}.sub{color:var(--muted);margin-top:3px;font-size:13px}
+.pill{border:1px solid var(--line);border-radius:30px;padding:7px 12px;color:var(--muted);font-size:12px}
+.connection-pill{display:inline-flex;align-items:center;gap:9px;padding:9px 15px;border:1px solid #3a5268;border-radius:999px;background:linear-gradient(180deg,#1b2a3a,#142131);color:#b8c9d9;font-size:13px;font-weight:700;letter-spacing:.01em;white-space:nowrap;box-shadow:inset 0 1px #ffffff0a;transition:background .2s,border-color .2s,color .2s,box-shadow .2s}
+.connection-pill::before{content:"";width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#91a4b8;box-shadow:0 0 0 4px #91a4b81c}
+.connection-pill.connected{color:#8cf0bd;border-color:#208b61;background:linear-gradient(180deg,#123b30,#102d27);box-shadow:0 0 18px #20c98118,inset 0 1px #ffffff0a}
+.connection-pill.connected::before{background:#31e58d;box-shadow:0 0 0 4px #31e58d24,0 0 12px #31e58d99}
+.connection-pill.failed{color:#ffadb2;border-color:#a7444d;background:linear-gradient(180deg,#45242b,#321d25);box-shadow:0 0 18px #f0717818,inset 0 1px #ffffff0a}
+.connection-pill.failed::before{background:#ff5965;box-shadow:0 0 0 4px #ff596524,0 0 12px #ff596599}
+.connection-pill.checking{color:#c3d5e8;border-color:#3c6a87;background:linear-gradient(180deg,#1a3448,#15283a)}
+.connection-pill.checking::before{background:#35b8ed;box-shadow:0 0 0 4px #35b8ed24,0 0 12px #35b8ed88}
+.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:21px;min-width:0}
+.panel h2{font-size:16px;margin:0 0 17px}.routes{display:grid;gap:10px}.route{display:grid;grid-template-columns:minmax(0,1fr) 104px 88px auto;align-items:center;gap:14px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
+.name{font-weight:650}.meta{color:var(--muted);font-size:12px;margin-top:3px}.port{font-variant-numeric:tabular-nums;font-weight:650;text-align:right}.port small{display:block;color:var(--muted);font-weight:400;font-size:11px}
+.route>div{align-self:center;min-width:0}.route .name,.route .meta{line-height:1.35}.route .port{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.35}.route .status{display:inline-flex;align-items:center;justify-content:center;align-self:center;min-height:22px;line-height:1.2}.status{font-size:11px;border-radius:20px;padding:4px 9px;background:#183c31;color:#66e0ad;white-space:nowrap}.status.off{background:#3b3030;color:#f39a9a}.status.unknown{background:#3b3526;color:#e8c77d}.status.public{background:#4a3410;color:#ffc778;margin-left:8px;vertical-align:middle}
+.actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5.35px;min-height:29.1px}.actions .pill{display:inline-flex;align-items:center;justify-content:center;min-height:29.1px;line-height:1.2}.actions .btn{min-height:29.1px;padding:7.65px 11.475px;font-size:11.475px;border-radius:8.4px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap}.actions.unmanaged-actions{min-height:29.1px;gap:5.35px}.actions.unmanaged-actions .btn{min-height:29.1px;padding:7.65px 11.475px;font-size:11.475px;border-radius:8.4px}.actions.unmanaged-actions .btn.unmanaged{min-height:29.1px;padding:7.65px 11.475px;font-size:11.475px;border-radius:8.4px}.btn.unmanaged,.btn.unmanaged:disabled{border-color:#87434d;border-radius:8.4px;padding:7.65px 11.475px;min-height:29.1px;font-size:11.475px;background:linear-gradient(180deg,#59323c,#402630);color:#ffc0c5;box-shadow:none;cursor:default;opacity:1;pointer-events:none}.btn.unmanaged:hover,.btn.unmanaged:active,.btn.unmanaged:focus{filter:none;transform:none;box-shadow:none;outline:none}.btn{appearance:none;-webkit-appearance:none;border:1px solid #48c8f5;border-radius:11px;padding:10px 15px;font:inherit;font-weight:750;letter-spacing:.01em;cursor:pointer;background:linear-gradient(180deg,#42c4f2,#27aee4);color:#071a28;box-shadow:0 5px 16px #22b8ed20,inset 0 1px #ffffff55;transition:filter .16s,transform .16s,box-shadow .16s}.btn:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 7px 20px #22b8ed35,inset 0 1px #ffffff66}.btn:active:not(:disabled){transform:translateY(1px)}.btn:focus-visible{outline:2px solid #8be0ff;outline-offset:3px}.btn.secondary{border-color:#435b75;background:linear-gradient(180deg,#30445c,#22354a);color:#e8f1fb;box-shadow:inset 0 1px #ffffff0a}.btn.danger{border-color:#87434d;background:linear-gradient(180deg,#59323c,#402630);color:#ffc0c5;box-shadow:inset 0 1px #ffffff0a}.btn:disabled{opacity:.5;cursor:not-allowed}.logout-pill{display:none;align-items:center;justify-content:center;min-height:39px;padding:9px 17px;border:1px solid #43566d;border-radius:999px;background:linear-gradient(180deg,#26364a,#1b293a);color:#e1eaf5;font-size:13px;font-weight:700;letter-spacing:.01em;box-shadow:inset 0 1px #ffffff0a;transition:.18s}.logout-pill:hover{border-color:#6b829d;background:linear-gradient(180deg,#30445c,#22354a)}.logout-pill:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+form{display:grid;gap:12px}label{display:grid;gap:6px;color:var(--muted);font-size:12px}input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#111a27;color:var(--text);font:inherit;font-size:14px;outline:none}input:focus,select:focus{border-color:var(--blue)}\nselect{display:block;appearance:none!important;-webkit-appearance:none!important;width:100%;min-width:0;height:44px;min-height:44px;padding:0 44px 0 14px;border:1px solid #34445b;border-radius:11px;background-color:#111a27!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%239aa9bc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;color:var(--text)!important;font:inherit;font-size:14px;outline:none;cursor:pointer;transition:border-color .18s,box-shadow .18s,background-color .18s;color-scheme:dark}select:hover:not(:disabled){border-color:#526985;background-color:#152235!important}select:focus{border-color:var(--blue);box-shadow:0 0 0 3px #35b8ed26}select:disabled{opacity:.55;cursor:not-allowed}select option{background-color:#192638!important;color:#edf3fb!important;padding:10px}select optgroup{background:#192638;color:#9fb4ca;font-weight:700}select:invalid{color:#9aa9bc}select::-ms-expand{display:none}
+.picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:44px;min-height:44px;padding:0 14px;border:1px solid #34445b;border-radius:11px;background:#111a27;color:var(--text);font:inherit;font-size:14px;text-align:left;cursor:pointer;transition:border-color .18s,box-shadow .18s}
+.picker-trigger:hover{border-color:#526985}.picker-trigger:focus-visible{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px #35b8ed26}.picker-trigger .placeholder{color:#9aa9bc}.picker-trigger .chevron{width:10px;height:10px;border-right:2px solid #9aa9bc;border-bottom:2px solid #9aa9bc;transform:rotate(45deg);margin:-5px 3px 0 0;flex:0 0 10px}
+.picker-veil{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(5,10,18,.78);backdrop-filter:blur(7px)}.picker-veil.show{display:flex}.picker-box{width:min(820px,100%);max-height:min(78vh,680px);display:flex;flex-direction:column;overflow:hidden;background:#192638;border:1px solid #34465d;border-radius:16px;box-shadow:0 24px 80px #000a}.picker-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 18px;border-bottom:1px solid #34445b}.picker-head h3{margin:0;font-size:16px}.picker-close{width:34px;height:34px;border:1px solid #43566d;border-radius:9px;background:#111a27;color:#dce7f4;font-size:20px;cursor:pointer}.picker-list{overflow-y:auto;overscroll-behavior:contain;padding:9px;display:grid;gap:6px}.picker-option{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 13px;border:1px solid #34445b;border-radius:10px;background:#111a27;color:var(--text);font:inherit;text-align:left;cursor:pointer}.picker-option:hover:not(:disabled),.picker-option:focus-visible{border-color:#35b8ed;background:#183247;outline:none}.picker-option:disabled{opacity:.45;cursor:not-allowed}.picker-option small{display:block;color:var(--muted);font-size:11px;margin-top:2px}.picker-empty{padding:18px;color:var(--muted);text-align:center}.logout-pill.icon-only{width:39px;padding:0}.picker-option>span:first-child{min-width:0;overflow-wrap:anywhere}.picker-option>span:last-child{flex:0 0 auto;white-space:nowrap}
+
+/* Checkbox, styled like the radio controls */
+input[type="checkbox"]{appearance:none;-webkit-appearance:none;width:18px;height:18px;min-width:18px;padding:0;margin:0;border:1.5px solid #61738a;border-radius:5px;background:#111a27;display:inline-grid;place-content:center;cursor:pointer;transition:border-color .18s,box-shadow .18s}
+input[type="checkbox"]::before{content:"";width:9px;height:5px;border-left:2px solid #07151e;border-bottom:2px solid #07151e;transform:rotate(-45deg) scale(0);margin-top:-2px;transition:transform .14s ease}
+input[type="checkbox"]:checked{border-color:var(--blue);background:var(--blue);box-shadow:0 0 0 3px #35b8ed20}
+input[type="checkbox"]:checked::before{transform:rotate(-45deg) scale(1)}
+input[type="checkbox"]:disabled{opacity:.45;cursor:not-allowed}
+input[type="checkbox"]:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.radio-option:has(input:disabled){opacity:.7;cursor:not-allowed}
+/* Radio controls, if used by future form fields */
+input[type="radio"]{appearance:none;-webkit-appearance:none;width:18px;height:18px;min-width:18px;padding:0;margin:0;border:1.5px solid #61738a;border-radius:50%;background:#111a27;display:inline-grid;place-content:center;cursor:pointer;transition:border-color .18s,box-shadow .18s}
+input[type="radio"]::before{content:"";width:8px;height:8px;border-radius:50%;transform:scale(0);transition:transform .14s ease;background:#07151e}
+input[type="radio"]:checked{border-color:var(--blue);background:var(--blue);box-shadow:0 0 0 3px #35b8ed20}
+input[type="radio"]:checked::before{transform:scale(1)}
+input[type="radio"]:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.radio-option{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#111a27;color:var(--text);cursor:pointer;transition:border-color .18s,background .18s}
+.radio-option:has(input:checked){border-color:#35b8ed88;background:#183247}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hint{font-size:12px;color:var(--muted);margin:12px 0 0}.notice{margin-top:18px;border-radius:12px;background:#182d3a;border:1px solid #24506a;padding:13px;color:#b9dff0;font-size:12px}
+.error{color:#ff9da4;font-size:13px;min-height:18px}.empty{color:var(--muted);padding:22px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+.statusbox{margin-top:18px}.statusbox summary{cursor:pointer;color:var(--muted);font-size:12px}.statusbox pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101a27;border:1px solid var(--line);padding:12px;border-radius:10px;color:#b8c6d8;font-size:11px}
+.footer{color:#728198;font-size:11px;margin-top:18px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.route{grid-template-columns:minmax(0,1fr) 104px 88px}.route .actions{grid-column:1/-1;justify-content:flex-end}.top{align-items:flex-start;flex-direction:column}.wrap{padding:22px 14px}}
+
+.loginveil{position:fixed;inset:0;background:rgba(7,12,20,.88);backdrop-filter:blur(9px);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+.loginveil.show{display:flex}.loginveil:not(.show){pointer-events:none}.loginbox{width:min(390px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px;box-shadow:0 24px 80px #0008}
+.loginbox h2{margin:0 0 5px;font-size:21px}.loginbox p{margin:0 0 20px;color:var(--muted);font-size:13px}.loginbox form{gap:13px}.loginerr{color:#ff9da4;font-size:12px;min-height:17px}
+.loginhead{display:flex;align-items:center;gap:12px;margin-bottom:18px}.loginhead .logo{flex:0 0 46px;width:46px;height:46px}
+
+
+.dlg-veil{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(5,10,18,.78);backdrop-filter:blur(7px)}.dlg-veil.show{display:flex}
+.dlg-box{width:min(460px,100%);max-height:80vh;display:flex;flex-direction:column;overflow:hidden;background:#192638;border:1px solid #34465d;border-radius:16px;box-shadow:0 24px 80px #000a}
+.dlg-head{display:flex;align-items:center;gap:10px;padding:17px 20px;border-bottom:1px solid #34445b}.dlg-head h3{margin:0;font-size:16px}
+.dlg-icon{flex:0 0 auto;width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;background:#183a4a;color:var(--blue)}.dlg-box.danger .dlg-icon{background:#4a2530;color:#ff9da4}.dlg-box.warn .dlg-icon{background:#4a3410;color:#ffc778}
+.dlg-msg{padding:18px 20px;color:#cfdbe9;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;overflow-y:auto}
+.dlg-msg a{display:inline;color:var(--blue);font-size:inherit;margin:0;line-height:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}.dlg-msg a:hover{filter:brightness(1.2)}
+.dlg-actions{display:flex;justify-content:flex-end;gap:10px;padding:14px 20px 18px}.dlg-actions .btn{min-height:38px;padding:9px 18px;font-size:13px}
+.error a{display:inline;color:var(--blue);font-size:inherit;margin:0;text-decoration:underline}
+
+.actions .btn.icon-btn,.actions.unmanaged-actions .btn.icon-btn{padding:0!important;width:29.1px;min-width:29.1px}
+.btn.icon-btn svg{display:block;pointer-events:none}
+.set-veil{position:fixed;inset:0;z-index:15;display:none;align-items:flex-start;justify-content:center;padding:28px 18px;overflow-y:auto;background:rgba(5,10,18,.78);backdrop-filter:blur(7px)}.set-veil.show{display:flex}
+.set-box{width:min(680px,100%);margin:auto;display:flex;flex-direction:column;background:#192638;border:1px solid #34465d;border-radius:16px;box-shadow:0 24px 80px #000a}
+.set-body{display:grid;gap:14px;padding:18px}
+.set-sec{border:1px solid #2f4057;border-radius:13px;padding:16px 16px 14px;background:#142031}
+.set-sec-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px}.set-sec h4{margin:0;font-size:15px}
+.set-desc{margin:0 0 12px;color:var(--muted);font-size:12.5px;line-height:1.5}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.set-row.end{justify-content:flex-end}
+.set-val{font-weight:650;font-size:14px;overflow-wrap:anywhere}
+.set-sec .btn{min-height:36px;padding:8px 14px;font-size:13px;white-space:nowrap}
+.set-sec .meta{margin-top:2px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-line}
+.switch{position:relative;flex:0 0 auto;width:46px;height:26px;padding:0;border:1px solid #435b75;border-radius:999px;background:#22354a;cursor:pointer;transition:background .18s,border-color .18s}.switch .knob{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#e8f1fb;box-shadow:0 1px 3px #0006;transition:transform .18s}.switch[aria-checked="true"]{background:linear-gradient(180deg,#42c4f2,#27aee4);border-color:#48c8f5}.switch[aria-checked="true"] .knob{transform:translateX(20px);background:#fff}.switch:focus-visible{outline:2px solid #8be0ff;outline-offset:3px}.switch:disabled{opacity:.5;cursor:not-allowed}
+#httpNote{margin-top:10px}#httpNote:empty{display:none}
+#githubLink{display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none}
+#buyCoffee{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;background:#ffdd00;border:1px solid #e6c700;color:#000;font-weight:650;box-shadow:none}#buyCoffee:hover:not(:disabled){background:#ffe433;border-color:#e6c700;color:#000;filter:none}
+.chk{display:flex;gap:11px;align-items:flex-start;padding:9px 0;border-top:1px solid #243449}.chk:first-child{border-top:0}
+.chk-l{font-size:13px;font-weight:650}
+.dot{flex:0 0 10px;width:10px;height:10px;margin-top:5px;border-radius:50%}.dot.ok{background:#31e58d;box-shadow:0 0 0 3px #31e58d22}.dot.warn{background:#ffc778;box-shadow:0 0 0 3px #ffc77822}.dot.bad{background:#ff5965;box-shadow:0 0 0 3px #ff596522}
+.meta a,.set-desc a{display:inline;color:var(--blue);font-size:inherit;margin:0;text-decoration:underline;text-underline-offset:2px}
+#funnelStatusBox{margin-top:10px}#funnelStatusBox:empty{display:none}
+.set-sec details{margin-top:8px}.set-sec summary{cursor:pointer;color:var(--muted);font-size:12px}.set-sec pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101a27;border:1px solid var(--line);padding:10px;border-radius:9px;color:#b8c6d8;font-size:11px;margin:8px 0 0}
+.tfa-qr{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:12px 0}.tfa-qr img{width:180px;height:180px;border-radius:10px;background:#fff;padding:0;image-rendering:pixelated}
+.tfa-key{display:block;margin-top:6px;padding:8px 10px;border-radius:8px;background:#101a27;border:1px solid var(--line);color:#dce7f4;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;word-break:break-all;user-select:all}
+.tfa-codes{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}.tfa-codes code{padding:9px 10px;text-align:center;border-radius:8px;background:#101a27;border:1px solid var(--line);color:#dce7f4;font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.05em;user-select:all}
+.tfa-form{display:grid;gap:12px;margin-top:6px}.tfa-form .error{min-height:0}.tfa-form .error:empty{display:none}
+#twoFaForm{display:none}
+@media(max-width:560px){.tfa-codes{grid-template-columns:1fr}.tfa-qr{justify-content:center}}
+
+.wrap{max-width:1218px}.grid{grid-template-columns:minmax(0,1.783fr) minmax(0,1fr)}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.actions .btn,.actions.unmanaged-actions .btn{min-height:34.5px;height:34.5px}
+.actions .btn.icon-btn,.actions.unmanaged-actions .btn.icon-btn{width:34.5px;min-width:34.5px;height:34.5px;min-height:34.5px}
+.dlg-msg a.btn{display:inline-flex;align-items:center;justify-content:center;width:fit-content;margin:0;padding:9px 18px;font-size:13px;line-height:1.5;color:#071a28;text-decoration:none;white-space:nowrap}
+.dlg-msg a.btn:hover{filter:brightness(1.08)}
+.dlg-linkrow{margin-top:14px;white-space:normal}
+.rinfo{display:grid;gap:2px;min-width:0}.rline{line-height:1.4;overflow-wrap:anywhere}.rline .rl{color:var(--muted);font-size:12px}.rline.rname{font-weight:650}.rline.rname .rl{font-weight:400}
+
+.routes{grid-template-columns:minmax(0,1fr) 104px 88px auto;column-gap:14px;row-gap:10px}
+.routes>.route{grid-column:1/-1;grid-template-columns:subgrid;column-gap:14px}
+.routes>.empty{grid-column:1/-1}
+.routes>.route{position:relative;padding-left:40px}
+.route .drag{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:26px;height:38px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:grab;touch-action:none;display:grid;place-items:center;font:inherit}
+.route .drag:hover,.route .drag:focus-visible{color:var(--text);background:#223249;outline:none}
+.route .drag:active{cursor:grabbing}
+.route.dragging{opacity:.92;border-color:#35b8ed;box-shadow:0 10px 30px #0008;position:relative;z-index:5}
+.routes.sorting{user-select:none;-webkit-user-select:none}
+
+.dlg-input{display:block;width:100%;box-sizing:border-box;margin-top:14px;padding:10px 12px;border:1px solid #43566d;border-radius:10px;background:#111a27;color:var(--text);font:inherit}.dlg-input:focus{outline:none;border-color:#35b8ed}
+.rline:not(.rname){font-size:12.5px}
+@media(max-width:800px){.routes{grid-template-columns:minmax(0,1fr) 104px 88px}.routes>.route{grid-template-columns:subgrid}}
+.wrap{padding-bottom:0}.footer{margin-bottom:0;padding-bottom:12px}
+@media(max-width:800px){.wrap{padding-bottom:0}}
+.grid{align-items:start}
+#error:empty{display:none}
+#addForm{gap:12px}
+.grid>.panel:first-child{align-self:stretch}
+
+/* Drag to reorder: the row lifts off like a window, a dashed slot marks where it lands */
+.routes>.route.dragging,.route.dragging{position:fixed;margin:0;z-index:60;pointer-events:none;opacity:1;background:var(--panel2);border-color:#35b8ed;box-shadow:0 18px 50px #000b,0 0 0 1px #35b8ed55;transform:scale(1.015);cursor:grabbing}
+.route-ph{grid-column:1/-1;border:2px dashed #35b8ed66;border-radius:12px;background:#35b8ed0d;box-sizing:border-box}
+.routes>.route:not(.dragging){cursor:grab}
+.routes>.route .btn,.routes>.route a{cursor:pointer}
+body.drag-active,body.drag-active *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+.pstat{display:contents}
+/* Mobile: status pill sits under the HTTPS port so the name/target column gets the room */
+@media(max-width:800px){.routes{grid-template-columns:minmax(0,1fr) 92px;column-gap:10px}.routes>.route{grid-template-columns:subgrid;column-gap:10px;padding-left:36px;padding-right:12px}.route .pstat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}.route .pstate{display:flex;justify-content:center}.route .actions{grid-column:1/-1}}
+/* Boot Stack Manager */
+.stacks{display:grid;gap:10px}
+.stk{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:11px;min-width:0}
+.stk-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.stk .name{font-size:16px}.stk .meta{overflow-wrap:anywhere}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips .status{margin:0}
+.status.info{background:#16364a;color:#7fd3f5}
+.stk .actions{justify-content:flex-start}
+.fileline{display:flex;gap:8px}.fileline input{min-width:0}.fileline .btn{white-space:nowrap}
+.checks{display:grid;gap:8px}
+.logpre{margin:0;padding:14px 16px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#b8c6d8;background:#101a27;min-height:140px}
+.picker-head .btn{min-height:34px;padding:6px 12px;font-size:12px}
+.grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+
+.detect{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.detect-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}.detect-head h3{margin:0;font-size:15px}
+.detect-head .btn{min-height:32px;padding:5px 12px;font-size:12px}
+.detect .hint{margin:0 0 12px}
+.stk.found{border-style:dashed}
+.stk.found .actions{justify-content:flex-start}
+/* Drag to reorder (same behaviour as Tailscale HTTPS Manager): the card lifts off like a window, a dashed slot marks where it lands */
+#stacks>.stk{position:relative;padding-left:40px}
+.stk .drag{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:26px;height:38px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:grab;touch-action:none;display:grid;place-items:center;font:inherit}
+.stk .drag:hover,.stk .drag:focus-visible{color:var(--text);background:#223249;outline:none}
+.stk .drag:active{cursor:grabbing}
+#stacks>.stk.dragging,.stk.dragging{position:fixed;margin:0;z-index:60;pointer-events:none;opacity:1;background:var(--panel2);border-color:#35b8ed;box-shadow:0 18px 50px #000b,0 0 0 1px #35b8ed55;transform:scale(1.015);cursor:grabbing}
+.route-ph{border:2px dashed #35b8ed66;border-radius:12px;background:#35b8ed0d;box-sizing:border-box}
+#stacks>.stk:not(.dragging){cursor:grab}
+#stacks>.stk .btn,#stacks>.stk a{cursor:pointer}
+body.drag-active,body.drag-active *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+</style>
+</head>
+<body>
+<div class="loginveil" id="loginveil"><div class="loginbox">
+  <div class="loginhead"><div class="logo"><img src="/icon.svg" alt="" aria-hidden="true"></div><div><h2>Welcome back</h2><div class="sub">Boot Stack Manager</div></div></div>
+  <p id="loginIntro">Sign in to manage your boot stacks.</p>
+  <form id="loginForm">
+    <label>Username<input name="username" autocomplete="username" value="admin" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required autofocus></label>
+    <button class="btn" type="submit" id="loginBtn">Sign in</button>
+    <div class="loginerr" id="loginerr"></div>
+  </form>
+  <form id="twoFaForm">
+    <label>Authentication code<input name="code" inputmode="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="14" placeholder="123456" required></label>
+    <div class="hint" style="margin:0">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</div>
+    <button class="btn" type="submit" id="twoFaBtn">Verify</button>
+    <button class="btn secondary" type="button" id="twoFaBack">Back</button>
+    <div class="loginerr" id="twoFaErr"></div>
+  </form>
+</div></div>
+<main class="wrap">
+<header class="top"><div class="brand"><div class="logo"><img src="/icon.svg" alt="" aria-hidden="true"></div><div><h1>Boot Stack Manager</h1><div class="sub">Start your Docker Compose stacks automatically after boot</div></div></div><div style="display:flex;align-items:center;gap:10px"><div class="connection-pill checking" id="connection" role="status" aria-live="polite">Connecting to host…</div><button class="logout-pill" id="logoutBtn" type="button">Log out</button><button class="logout-pill icon-only" id="settingsBtn" type="button" aria-haspopup="dialog" aria-controls="settingsVeil" aria-label="Settings" title="Settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></header>
+<div class="notice" id="storageWarn" hidden style="margin:0 0 18px;background:#3a2a18;border-color:#7a5320;color:#f2d3a0"></div>
+<div class="grid">
+<section class="panel"><h2>Boot stacks</h2><div class="stacks" id="stacks"><div class="empty">Loading stacks…</div></div>
+<div class="detect" id="detectBox" hidden><div class="detect-head"><h3>Found on this host</h3><button class="btn secondary" type="button" id="rescanBtn">Rescan</button></div><p class="hint">These stacks already start after boot through your own systemd timer. Import one to manage it here.</p><div class="stacks" id="detected"></div></div></section>
+<section class="panel"><h2>Add stack</h2>
+<form id="addForm">
+<label>Compose file<div class="fileline"><input name="composeFile" id="composeFile" placeholder="/DATA/.casaos/apps/cloud-owncloud/docker-compose.yml" autocomplete="off" spellcheck="false" required><button class="btn secondary" type="button" id="browseBtn">Browse</button></div></label>
+<label>Name<input name="name" id="stackName" placeholder="e.g. ownCloud" maxlength="60" required></label>
+<label>Compose project name<input name="project" id="stackProject" placeholder="e.g. cloud-owncloud" maxlength="63" autocomplete="off" spellcheck="false" required></label>
+<label>Start after boot (minutes)<input name="minutes" type="number" inputmode="numeric" step="1" min="0" max="1440" value="5" required></label>
+<div class="checks">
+<label class="radio-option" for="enableTimer"><input type="checkbox" id="enableTimer" name="enableTimer" checked><span>Start automatically after boot<small style="display:block;color:var(--muted);font-size:11px;margin-top:2px">Enables the timer. It takes effect from the next boot.</small></span></label>
+<label class="radio-option" for="startNow"><input type="checkbox" id="startNow" name="startNow"><span>Start the stack now<small style="display:block;color:var(--muted);font-size:11px;margin-top:2px">Runs docker compose up -d straight away.</small></span></label>
+</div>
+<button class="btn" type="submit" id="addBtn">＋ Add stack</button><div class="error" id="error"></div>
+</form>
+<div class="notice">Adds <b class="mono">bootstack-NAME.service</b> and <b class="mono">.timer</b> to <span class="mono">/etc/systemd/system</span> on the host, runs <span class="mono">daemon-reload</span> and enables the timer.</div>
+</section></div>
+<div class="footer">Boot Stack Manager · Local administration interface</div>
+</main>
+<div class="picker-veil" id="pickerVeil" role="presentation" aria-hidden="true"><section class="picker-box" role="dialog" aria-modal="true" aria-labelledby="pickerTitle"><header class="picker-head"><h3 id="pickerTitle">Select a compose file</h3><button class="picker-close" id="pickerClose" type="button" aria-label="Close">×</button></header><div class="picker-list" id="pickerList"></div><div class="error" id="pickerError" style="padding:0 18px 12px" role="alert"></div></section></div>
+<div class="picker-veil" id="logVeil" role="presentation" aria-hidden="true"><section class="picker-box" role="dialog" aria-modal="true" aria-labelledby="logTitle"><header class="picker-head"><h3 id="logTitle">Logs</h3><div style="display:flex;gap:8px;align-items:center"><button class="btn secondary" id="logRefresh" type="button">Refresh</button><button class="picker-close" id="logClose" type="button" aria-label="Close">×</button></div></header><pre class="logpre" id="logPre"></pre></section></div>
+<div class="set-veil" id="settingsVeil" role="presentation" aria-hidden="true"><section class="set-box" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+<header class="picker-head"><h3 id="setTitle">Settings</h3><button class="picker-close" id="setClose" type="button" aria-label="Close">×</button></header>
+<div class="set-body">
+<section class="set-sec" aria-labelledby="h-http">
+<div class="set-sec-head"><h4 id="h-http">Block HTTP</h4><span class="status unknown" id="httpState">…</span></div>
+<p class="set-desc" id="httpDesc">Only allow this manager to be opened over HTTPS. Plain HTTP requests are refused.</p>
+<div class="set-row"><div><div class="set-val">HTTPS only</div><div class="meta" id="httpHint"></div></div><button class="switch" id="httpToggle" type="button" role="switch" aria-checked="false" aria-label="Block HTTP and allow HTTPS only" disabled><span class="knob" aria-hidden="true"></span></button></div>
+<div class="meta" id="httpNote"></div>
+</section>
+<section class="set-sec" aria-labelledby="h-tfa">
+<div class="set-sec-head"><h4 id="h-tfa">Two-factor authentication</h4><span class="status unknown" id="tfaState">…</span></div>
+<p class="set-desc">Ask for a code from an authenticator app each time you sign in, in addition to your password.</p>
+<div id="tfaBox"></div>
+</section>
+<div class="error" id="setErr" role="alert"></div>
+<section class="set-sec" aria-labelledby="h-support">
+<div class="set-sec-head"><h4 id="h-support">Support</h4></div>
+<p class="set-desc">If Boot Stack Manager is useful to you, you can support its development.</p>
+<div class="set-row" style="justify-content:flex-start"><a class="btn" id="buyCoffee" href="https://buymeacoffee.com/billyj" target="_blank" rel="noopener noreferrer">☕ Buy me a coffee</a><a class="btn secondary" id="githubLink" href="https://github.com/billyj80/boot-stack-manager" target="_blank" rel="noopener noreferrer"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>GitHub</a></div>
+</section>
+</div></section></div>
+<div class="dlg-veil" id="dlgVeil" aria-hidden="true"><section class="dlg-box" id="dlgBox" role="alertdialog" aria-modal="true" aria-labelledby="dlgTitle" aria-describedby="dlgMsg"><header class="dlg-head"><span class="dlg-icon" id="dlgIcon" aria-hidden="true">i</span><h3 id="dlgTitle"></h3></header><div class="dlg-msg" id="dlgMsg"></div><div class="dlg-actions"><button type="button" class="btn secondary" id="dlgCancel">Cancel</button><button type="button" class="btn" id="dlgOk">OK</button></div></section></div>
+<script>
+const $=s=>document.querySelector(s);
+let signingOut=false;
+let funnelPorts=[];
+let portDirty=false;
+let funnelOn=true;
+function showLogin(message=""){ resetLoginSteps(); for(const id of ['#settingsVeil','#pickerVeil']){const v=$(id);if(v){v.classList.remove('show');v.setAttribute('aria-hidden','true')}} $('#loginveil').classList.add('show'); $('#logoutBtn').style.display='none'; $('#settingsBtn').style.display='none'; if(message) $('#loginerr').textContent=message; }
+function hideLogin(){ $('#loginveil').classList.remove('show'); $('#logoutBtn').style.display='inline-flex'; $('#settingsBtn').style.display='inline-flex'; $('#loginerr').textContent=''; }
+async function api(url,opts={}){const r=await fetch(url,{cache:'no-store',...opts,credentials:'same-origin',headers:{'Content-Type':'application/json',...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(r.status===401 && url!='/api/login' && url!='/api/login/2fa'){showLogin('Your session has expired. Please sign in again.');throw new Error('Please sign in.')}if(!r.ok)throw new Error(d.error||`Request failed (${r.status})`);return d}
+async function checkSession(){try{const s=await api('/api/session');if(s.authenticated){hideLogin();await Promise.all([refresh(),loadDockerApps()])}else showLogin()}catch(e){showLogin()}}
+$('#loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const form=e.currentTarget;
+  const f=new FormData(form);
+  const button=$('#loginBtn');
+  button.disabled=true;
+  $('#loginerr').textContent='';
+  try{
+    const r=await api('/api/login',{method:'POST',body:JSON.stringify({username:f.get('username'),password:f.get('password')})});
+    const passwordField=form.querySelector('input[name="password"]');
+    if(passwordField) passwordField.value='';
+    if(r.twoFactorRequired){showTwoFaStep();return}
+    hideLogin();
+    await Promise.all([refresh(),loadDockerApps()]);
+  }catch(err){
+    $('#loginerr').textContent=err.message;
+  }finally{
+    button.disabled=false;
+  }
+});
+
+function resetLoginSteps(){
+  $('#loginForm').style.display='';$('#twoFaForm').style.display='none';
+  $('#loginIntro').textContent='Sign in to manage your boot stacks.';
+  $('#twoFaErr').textContent='';const c=$('#twoFaForm input[name="code"]');if(c)c.value='';
+}
+function showTwoFaStep(){
+  $('#loginForm').style.display='none';$('#twoFaForm').style.display='grid';
+  $('#loginIntro').textContent='Two-step verification: enter the code from your authenticator app.';
+  $('#loginerr').textContent='';$('#twoFaErr').textContent='';
+  $('#twoFaForm input[name="code"]').focus();
+}
+$('#twoFaBack').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'})}catch{}resetLoginSteps();$('#loginForm input[name="password"]').focus()});
+$('#twoFaForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const btn=$('#twoFaBtn');btn.disabled=true;$('#twoFaErr').textContent='';
+  try{
+    const r=await api('/api/login/2fa',{method:'POST',body:JSON.stringify({code:new FormData(e.currentTarget).get('code')})});
+    resetLoginSteps();hideLogin();
+    await Promise.all([refresh(),loadDockerApps()]);
+    if(typeof r.recoveryCodesLeft==='number')await showDialog({title:'Recovery code used',message:`You signed in with a recovery code. You have ${r.recoveryCodesLeft} left. You can set up a fresh set by turning two-factor authentication off and on again in Settings.`,tone:'warn'});
+  }catch(err){
+    $('#twoFaErr').textContent=err.message;
+    if(/enter your password again/i.test(err.message))setTimeout(resetLoginSteps,1500);
+    const c=$('#twoFaForm input[name="code"]');c.select&&c.select();
+  }finally{btn.disabled=false}
+});
+$('#logoutBtn').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'});}catch{}showLogin('You have been signed out.');});
+
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+function linkify(text){
+  return esc(text).replace(/https?:\/\/[^\s<]+/g,m=>{
+    let url=m,tail='';
+    while(/[.,;:!?)\]]$/.test(url)){tail=url.slice(-1)+tail;url=url.slice(0,-1)}
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${tail}`;
+  });
+}
+function dlgHtml(message){
+  const links=[];
+  const text=String(message??'').replace(/https?:\/\/[^\s<]+/g,m=>{
+    let url=m;while(/[.,;:!?)\]]$/.test(url))url=url.slice(0,-1);
+    if(!links.includes(url))links.push(url);return '';
+  }).replace(/[ \t]+$/gm,'').trim();
+  const label=u=>/\/f\/funnel/.test(u)?'Enable Funnel in Tailscale':'Open link';
+  return esc(text)+links.map(u=>`<div class="dlg-linkrow"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${label(u)}</a></div>`).join('');
+}
+let dlgResolve=null,dlgLastFocus=null;
+function showDialog({title='Notice',message='',confirmText='OK',cancelText=null,tone='info',input=null}={}){
+  if(dlgResolve)closeDialog(false);
+  return new Promise(resolve=>{
+    dlgResolve=resolve;dlgLastFocus=document.activeElement;
+    const box=$('#dlgBox');box.className='dlg-box'+(tone==='info'?'':' '+tone);
+    $('#dlgIcon').textContent=tone==='danger'||tone==='warn'?'!':'i';
+    $('#dlgTitle').textContent=title;
+    $('#dlgMsg').innerHTML=dlgHtml(message)+(input?`<input id="dlgInput" class="dlg-input" type="text" maxlength="60" autocomplete="off" placeholder="${esc(input.placeholder||'')}" value="${esc(input.value||'')}">`:'');
+    const ok=$('#dlgOk'),cancel=$('#dlgCancel');
+    ok.textContent=confirmText;ok.className='btn'+(tone==='danger'?' danger':'');
+    cancel.textContent=cancelText||'Cancel';cancel.style.display=cancelText?'':'none';
+    const veil=$('#dlgVeil');veil.classList.add('show');veil.setAttribute('aria-hidden','false');
+    (document.getElementById('dlgInput')||ok).focus();
+  });
+}
+function closeDialog(result){
+  const inp=document.getElementById('dlgInput');if(inp&&result===true)result=inp.value.trim()||true;
+  const veil=$('#dlgVeil');veil.classList.remove('show');veil.setAttribute('aria-hidden','true');
+  const r=dlgResolve;dlgResolve=null;
+  if(dlgLastFocus&&dlgLastFocus.focus)try{dlgLastFocus.focus()}catch{}
+  if(r)r(result);
+}
+const askConfirm=(message,opts={})=>showDialog({title:'Please confirm',confirmText:'Confirm',cancelText:'Cancel',message,...opts});
+const showAlert=(message,opts={})=>showDialog({title:'Something went wrong',message,...opts});
+$('#dlgOk').addEventListener('click',()=>closeDialog(true));
+$('#dlgCancel').addEventListener('click',()=>closeDialog(false));
+$('#dlgVeil').addEventListener('click',e=>{if(e.target===$('#dlgVeil'))closeDialog(false)});
+document.addEventListener('keydown',e=>{
+  if(!dlgResolve)return;
+  if(e.key==='Enter'&&e.target&&e.target.id==='dlgInput'){e.preventDefault();closeDialog(true);return}
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeDialog(false)}
+  else if(e.key==='Tab'){
+    const f=[...document.querySelectorAll('#dlgBox button,#dlgBox a')].filter(x=>x.offsetParent!==null);
+    if(!f.length)return;const first=f[0],last=f[f.length-1];
+    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
+    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+  }
+});
+
+// ---------- Settings ----------
+let settingsData=null,tfaView='idle',tfaSetup=null,tfaCodes=null;
+function openSettings(){
+  const v=$('#settingsVeil');v.classList.add('show');v.setAttribute('aria-hidden','false');
+  $('#setErr').textContent='';loadSettings();
+}
+async function closeSettings(){
+  if(tfaCodes&&!await askConfirm('Your recovery codes are only shown once. Have you saved them?',{title:'Close settings',confirmText:'Yes, close',tone:'warn'}))return;
+  if(tfaSetup){try{await api('/api/2fa/cancel',{method:'POST'})}catch{}}
+  tfaView='idle';tfaSetup=null;tfaCodes=null;
+  const v=$('#settingsVeil');v.classList.remove('show');v.setAttribute('aria-hidden','true');
+}
+async function loadSettings(){
+  try{settingsData=await api('/api/settings');renderSettings()}
+  catch(e){$('#setErr').textContent=e.message}
+}
+function renderSettings(){const d=settingsData;if(!d)return;renderHttpSec();renderTfa()}
+
+$('#settingsBtn').addEventListener('click',openSettings);
+$('#setClose').addEventListener('click',closeSettings);
+$('#settingsVeil').addEventListener('click',e=>{if(e.target===$('#settingsVeil'))closeSettings()});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||dlgResolve)return;
+  if($('#pickerVeil').classList.contains('show'))return;
+  if($('#settingsVeil').classList.contains('show'))closeSettings();
+});
+// Block HTTP (HTTPS only)
+function renderHttpSec(){
+  const h=settingsData&&settingsData.httpsOnly;if(!h)return;
+  const on=h.enabled,t=$('#httpToggle');
+  const st=$('#httpState');st.className='status'+(on?'':' off');st.textContent=on?'HTTP blocked':'HTTP allowed';
+  t.setAttribute('aria-checked',on?'true':'false');
+  t.disabled=!on&&!h.viaHttps;
+  $('#httpHint').textContent=on?'Plain HTTP is refused':'Plain HTTP is allowed';
+  $('#httpNote').textContent=h.overridden
+    ?'ALLOW_HTTP=true is set on the container, so HTTP is still allowed. Remove it for this switch to take effect.'
+    :(!on&&!h.viaHttps?'You are connected over plain HTTP. Open the manager through its HTTPS address to turn this on, otherwise you would lock yourself out.':'');
+}
+async function toggleHttpSetting(){
+  const h=settingsData.httpsOnly,enable=!h.enabled;
+  if(enable&&!await askConfirm('Block plain HTTP?\n\nOnly HTTPS connections will be allowed from now on. Anyone opening this manager over HTTP (for example http://SERVER-IP:7779) will be refused. You are on HTTPS now, so you will not be locked out.',{title:'Block HTTP',confirmText:'Block HTTP',tone:'warn'}))return;
+  const t=$('#httpToggle');t.disabled=true;
+  try{
+    const r=await api('/api/https-only',{method:'POST',body:JSON.stringify({enabled:enable})});
+    h.enabled=r.enabled;
+  }catch(e){await showAlert(e.message,{title:'Could not change HTTP access'})}
+  finally{renderHttpSec()}
+}
+$('#httpToggle').addEventListener('click',toggleHttpSetting);
+// Two-factor authentication
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);return true}catch{}
+  try{const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();return ok}catch{return false}
+}
+function renderTfa(){
+  const box=$('#tfaBox'),d=settingsData.twoFactor,on=d.enabled;
+  const st=$('#tfaState');st.className='status'+(on?'':' off');st.textContent=on?'Enabled':'Disabled';
+  if(tfaCodes){
+    box.innerHTML=`<div class="meta" style="white-space:normal">Two-factor authentication is on. Save these recovery codes somewhere safe. Each one works once if you lose access to your authenticator app. <b>They will not be shown again.</b></div>
+<div class="tfa-codes">${tfaCodes.map(c=>`<code>${esc(c)}</code>`).join('')}</div>
+<div class="set-row end"><button class="btn secondary" type="button" id="tfaCopy">Copy codes</button><button class="btn" type="button" id="tfaDone">I have saved them</button></div>`;
+    $('#tfaCopy').onclick=async e=>{const ok=await copyText(tfaCodes.join('\n'));e.target.textContent=ok?'Copied':'Copy failed, select them manually'};
+    $('#tfaDone').onclick=()=>{tfaCodes=null;renderTfa()};
+  }else if(tfaView==='setup'&&tfaSetup){
+    const key=tfaSetup.secret.replace(/(.{4})/g,'$1 ').trim();
+    box.innerHTML=`<div class="meta" style="white-space:normal">1. Scan this QR code with an authenticator app such as Google Authenticator, Microsoft Authenticator, Authy or 1Password.</div>
+<div class="tfa-qr"><img src="${esc(tfaSetup.qr)}" alt="QR code for two-factor setup" width="180" height="180"><div style="min-width:0;flex:1 1 180px"><div class="meta" style="white-space:normal">Cannot scan? Enter this key in your app instead:</div><code class="tfa-key">${esc(key)}</code></div></div>
+<form class="tfa-form" id="tfaVerifyForm"><label>2. Enter the 6-digit code shown in the app<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" required></label>
+<div class="error" id="tfaErr" role="alert"></div>
+<div class="set-row end"><button class="btn secondary" type="button" id="tfaCancel">Cancel</button><button class="btn" type="submit" id="tfaVerifyBtn">Verify and enable</button></div></form>`;
+    $('#tfaCancel').onclick=tfaCancel;
+    $('#tfaVerifyForm').onsubmit=tfaVerify;
+    $('#tfaVerifyForm input').focus();
+  }else if(tfaView==='disable'){
+    box.innerHTML=`<form class="tfa-form" id="tfaDisableForm"><div class="meta" style="white-space:normal">To turn off two-factor authentication, confirm your password and enter a current code (or a recovery code).</div>
+<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<label>Authentication code<input name="code" inputmode="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="14" placeholder="123456" required></label>
+<div class="error" id="tfaErr" role="alert"></div>
+<div class="set-row end"><button class="btn secondary" type="button" id="tfaCancel">Cancel</button><button class="btn danger" type="submit" id="tfaDisableBtn">Disable 2FA</button></div></form>`;
+    $('#tfaCancel').onclick=()=>{tfaView='idle';renderTfa()};
+    $('#tfaDisableForm').onsubmit=tfaDisable;
+    $('#tfaDisableForm input').focus();
+  }else if(on){
+    box.innerHTML=`<div class="set-row"><div class="meta" style="white-space:normal">${d.recoveryLeft} recovery code${d.recoveryLeft===1?'':'s'} left</div><button class="btn danger" type="button" id="tfaOff">Disable 2FA</button></div>`;
+    $('#tfaOff').onclick=()=>{tfaView='disable';renderTfa()};
+  }else{
+    box.innerHTML=`<div class="set-row end"><button class="btn" type="button" id="tfaOn">Enable 2FA</button></div>`;
+    $('#tfaOn').onclick=tfaStart;
+  }
+}
+async function tfaStart(){
+  const b=$('#tfaOn');if(b)b.disabled=true;
+  try{tfaSetup=await api('/api/2fa/setup',{method:'POST'});tfaView='setup';renderTfa()}
+  catch(e){if(b)b.disabled=false;await showAlert(e.message,{title:'Could not start setup'})}
+}
+async function tfaCancel(){try{await api('/api/2fa/cancel',{method:'POST'})}catch{}tfaSetup=null;tfaView='idle';renderTfa()}
+async function tfaVerify(e){
+  e.preventDefault();
+  const btn=$('#tfaVerifyBtn');btn.disabled=true;$('#tfaErr').textContent='';
+  try{
+    const r=await api('/api/2fa/enable',{method:'POST',body:JSON.stringify({code:new FormData(e.currentTarget).get('code')})});
+    tfaCodes=r.recoveryCodes;tfaSetup=null;tfaView='idle';
+    settingsData.twoFactor={enabled:true,recoveryLeft:r.recoveryCodes.length};renderTfa();
+  }catch(err){$('#tfaErr').textContent=err.message;btn.disabled=false}
+}
+async function tfaDisable(e){
+  e.preventDefault();
+  const btn=$('#tfaDisableBtn');btn.disabled=true;$('#tfaErr').textContent='';
+  const f=new FormData(e.currentTarget);
+  try{
+    await api('/api/2fa/disable',{method:'POST',body:JSON.stringify({password:f.get('password'),code:f.get('code')})});
+    settingsData.twoFactor={enabled:false,recoveryLeft:0};tfaView='idle';renderTfa();
+  }catch(err){$('#tfaErr').textContent=err.message;btn.disabled=false}
+}
+// ---------- Boot Stack Manager ----------
+let stacksData=[],logId=null,nameTouched=false,projectTouched=false;
+function loadDockerApps(){return Promise.resolve()}
+function setConnection(state,message){const el=$('#connection');el.className='connection-pill '+state;el.textContent=message}
+const chip=(cls,t)=>`<span class="status ${cls}">${esc(t)}</span>`;
+const fmtMin=s=>s===0?'immediately':s%60===0?`${s/60} min`:`${s} s`;
+function stackRow(s){
+  const c=s.containers,chips=[];
+  chips.push(!s.fileExists?chip('off','Compose file missing'):!c.total?chip('unknown','No containers yet'):c.running===c.total?chip('',`Running ${c.running}/${c.total}`):c.running===0?chip('off',`Stopped 0/${c.total}`):chip('unknown',`Running ${c.running}/${c.total}`));
+  chips.push(!s.unitsPresent?chip('off','Unit files missing'):s.timerEnabled?chip('info','Boot timer on'):chip('unknown','Boot timer off'));
+  chips.push(s.serviceState==='activating'?chip('info','Starting…'):s.result==='success'&&s.lastRun?chip('','Last run OK'):s.result&&s.result!=='success'?chip('off','Last run failed'):chip('unknown','Not run yet'));
+  const btn=(act,label,cls='secondary')=>`<button class="btn ${cls}" type="button" data-act="${act}" data-id="${esc(s.id)}">${label}</button>`;
+  return `<article class="stk" data-id="${esc(s.id)}"><button type="button" class="drag" title="Drag to reorder" aria-label="Reorder ${esc(s.name)}: drag, or use the up and down arrow keys"><svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor" aria-hidden="true"><circle cx="4" cy="3" r="1.6"/><circle cx="10" cy="3" r="1.6"/><circle cx="4" cy="9" r="1.6"/><circle cx="10" cy="9" r="1.6"/><circle cx="4" cy="15" r="1.6"/><circle cx="10" cy="15" r="1.6"/></svg></button><div class="stk-head"><div style="min-width:0"><div class="name">${esc(s.name)}</div><div class="meta mono">${esc(s.composeFile)}</div><div class="meta">Project <b>${esc(s.project)}</b> · starts ${esc(fmtMin(s.delaySec))} after boot${s.lastRun?` · last run ${esc(s.lastRun)}`:''}</div></div><div class="chips">${chips.join('')}</div></div>
+  <div class="actions">${btn('start','▶ Start now','')}${btn('stop','■ Stop')}${btn('logs','Logs')}${btn('timer',s.timerEnabled?'Disable timer':'Enable timer')}${btn('delay','Change delay')}${btn('remove','Remove','danger')}</div></article>`;
+}
+function render(d){
+  const w=$('#storageWarn');w.hidden=!d.storageProblem;w.textContent=d.storageProblem?'Storage problem: '+d.storageProblem+' The manager is using its last known stacks and tried to save them again. Check the ./data folder.':'';
+  if(!d.host.ok){setConnection('failed','Host access failed');$('#stacks').innerHTML=`<div class="empty">${esc(d.host.error)}</div>`;return}
+  setConnection('connected','Host connected · systemd '+d.host.version);
+  stacksData=d.stacks;
+  $('#stacks').innerHTML=d.stacks.length?d.stacks.map(stackRow).join(''):'<div class="empty">No stacks yet. Add a compose file on the right.</div>';
+}
+async function refresh(){try{const [st]=await Promise.all([api('/api/status'),loadDetected()]);if(!dragging)render(st)}catch(e){setConnection('failed','Connection failed');$('#stacks').innerHTML=`<div class="empty">${esc(e.message)}</div>`}}
+async function call(url,method='POST',body){return api(url,{method,body:body===undefined?undefined:JSON.stringify(body)})}
+async function loadLogs(){
+  $('#logPre').textContent='Loading…';
+  try{const r=await api(`/api/stacks/${logId}/logs?lines=80`);$('#logPre').textContent=r.logs;const p=$('#logPre');p.scrollTop=p.scrollHeight}
+  catch(e){$('#logPre').textContent=e.message}
+}
+function openLogs(id){const s=stacksData.find(x=>x.id===id);logId=id;$('#logTitle').textContent=`Logs: ${s?s.name:id}`;const v=$('#logVeil');v.classList.add('show');v.setAttribute('aria-hidden','false');loadLogs()}
+function closeLogs(){const v=$('#logVeil');v.classList.remove('show');v.setAttribute('aria-hidden','true');logId=null}
+$('#logClose').addEventListener('click',closeLogs);
+$('#logRefresh').addEventListener('click',()=>{loadLogs();refresh()});
+$('#logVeil').addEventListener('click',e=>{if(e.target===$('#logVeil'))closeLogs()});
+$('#stacks').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-act]');if(!b)return;
+  const id=b.dataset.id,act=b.dataset.act,s=stacksData.find(x=>x.id===id);if(!s)return;
+  try{
+    if(act==='logs'){openLogs(id);return}
+    if(act==='start'){b.disabled=true;await call(`/api/stacks/${id}/start`);openLogs(id);setTimeout(()=>{if(logId===id)loadLogs();refresh()},3000)}
+    else if(act==='stop'){if(!await askConfirm(`Stop all containers of “${s.name}”?\n\nThis runs docker compose stop. Your data is kept and the boot timer is not changed.`,{title:'Stop stack',confirmText:'Stop',tone:'warn'}))return;b.disabled=true;b.textContent='Stopping…';await call(`/api/stacks/${id}/stop`)}
+    else if(act==='timer')await call(`/api/stacks/${id}/timer`,'POST',{enabled:!s.timerEnabled});
+    else if(act==='delay'){
+      const res=await showDialog({title:'Change delay',message:'Minutes to wait after boot before the stack starts. Applies from the next boot.',confirmText:'Save',cancelText:'Cancel',input:{value:String(s.delaySec/60),placeholder:'Minutes'}});
+      if(!res)return;const m=Number(typeof res==='string'?res:s.delaySec/60);
+      if(!Number.isFinite(m)||m<0||m>1440)throw new Error('Enter a number of minutes between 0 and 1440.');
+      await call(`/api/stacks/${id}/delay`,'POST',{delaySec:Math.round(m*60)});
+    }
+    else if(act==='remove'){if(!await askConfirm(`Remove “${s.name}” from boot?\n\nThe boot timer and service files are deleted from the host. The containers are not stopped or deleted.`,{title:'Remove stack',confirmText:'Remove',tone:'danger'}))return;const row=b.closest('.stk');b.disabled=true;b.textContent='Removing…';if(row)row.style.opacity='.55';await call(`/api/stacks/${id}`,'DELETE');if(row)row.remove();stacksData=stacksData.filter(x=>x.id!==id);if(!stacksData.length)$('#stacks').innerHTML='<div class="empty">No stacks yet. Add a compose file on the right.</div>'}
+  }catch(err){await showAlert(err.message,{title:'Action failed'})}
+  refresh();
+});
+// Existing stack detection
+let detectedData=[];
+function detectedRow(d,i){
+  const chips=[chip('info','Hand-written unit'),d.timerEnabled?chip('','Timer on'):chip('unknown','Timer off')];
+  return `<article class="stk found"><div class="stk-head"><div style="min-width:0"><div class="name">${esc(d.name)}</div><div class="meta mono">${esc(d.composeFile)}</div><div class="meta">Project <b>${esc(d.project)}</b> · ${esc(d.service)} + ${esc(d.timer)} · starts ${esc(fmtMin(d.delaySec))} after boot</div></div><div class="chips">${chips.join('')}</div></div>
+  <div class="actions"><button class="btn" type="button" data-import="${i}">＋ Import</button></div></article>`;
+}
+async function loadDetected(){
+  try{
+    const r=await api('/api/detected');detectedData=r.items;
+    $('#detectBox').hidden=!detectedData.length;
+    $('#detected').innerHTML=detectedData.map(detectedRow).join('');
+  }catch(e){}
+}
+$('#rescanBtn').addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Scanning…';await loadDetected();b.disabled=false;b.textContent='Rescan';if(!detectedData.length)await showDialog({title:'Nothing new found',message:'No unmanaged stacks with a boot delay were found on this host.'})});
+$('#detected').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-import]');if(!b)return;
+  const d=detectedData[Number(b.dataset.import)];if(!d)return;
+  const unitNote=d.timerEnabled?`\n\nYour existing timer ${d.timer} will be switched off so the stack is not started twice. The old unit files are left in place.`:'';
+  const res=await showDialog({title:`Import “${d.name}”`,message:`Creates a managed boot timer for ${d.composeFile} (project ${d.project}).\n\nMinutes to wait after boot:${unitNote}`,confirmText:'Import',cancelText:'Cancel',input:{value:String(d.delaySec/60),placeholder:'Minutes'}});
+  if(!res)return;
+  const m=Number(typeof res==='string'?res:d.delaySec/60);
+  if(!Number.isFinite(m)||m<0||m>1440){await showAlert('Enter a number of minutes between 0 and 1440.',{title:'Could not import'});return}
+  b.disabled=true;
+  try{await call('/api/detected/import','POST',{composeFile:d.composeFile,project:d.project,name:d.name,delaySec:Math.round(m*60)})}
+  catch(err){await showAlert(err.message,{title:'Could not import'})}
+  refresh();
+});
+// Add form
+function derive(file){const p=String(file).split('/').filter(Boolean);return p.length>1?p[p.length-2]:''}
+$('#composeFile').addEventListener('input',e=>{const d=derive(e.target.value);if(!nameTouched)$('#stackName').value=d;if(!projectTouched)$('#stackProject').value=d});
+$('#stackName').addEventListener('input',()=>nameTouched=true);
+$('#stackProject').addEventListener('input',()=>projectTouched=true);
+$('#addForm').addEventListener('submit',async e=>{
+  e.preventDefault();$('#error').textContent='';const form=e.currentTarget,f=new FormData(form),btn=$('#addBtn');btn.disabled=true;
+  try{
+    await call('/api/stacks','POST',{name:f.get('name'),composeFile:f.get('composeFile'),project:f.get('project'),delaySec:Math.round(Number(f.get('minutes'))*60),enableTimer:f.get('enableTimer')==='on',startNow:f.get('startNow')==='on'});
+    form.reset();nameTouched=projectTouched=false;await refresh();
+  }catch(err){$('#error').textContent=err.message}finally{btn.disabled=false}
+});
+// Compose file picker
+function closePicker(){const v=$('#pickerVeil');v.classList.remove('show');v.setAttribute('aria-hidden','true')}
+$('#pickerClose').addEventListener('click',closePicker);
+$('#pickerVeil').addEventListener('click',e=>{if(e.target===$('#pickerVeil'))closePicker()});
+$('#browseBtn').addEventListener('click',async()=>{
+  const v=$('#pickerVeil');v.classList.add('show');v.setAttribute('aria-hidden','false');$('#pickerError').textContent='';
+  const list=$('#pickerList');list.innerHTML='<div class="picker-empty">Scanning the host…</div>';
+  try{
+    const r=await api('/api/compose-files');
+    list.innerHTML=r.files.length?r.files.map(f=>`<button class="picker-option" type="button" data-file="${esc(f.file)}"${f.added?' disabled':''}><span>${esc(f.dir)}<small class="mono">${esc(f.file)}</small></span><span>${f.added?'Already added':''}</span></button>`).join(''):`<div class="picker-empty">No compose files found in ${esc(r.scanned.join(', '))}.<br>Type the full path instead.</div>`;
+  }catch(err){list.innerHTML='';$('#pickerError').textContent=err.message}
+});
+$('#pickerList').addEventListener('click',e=>{
+  const b=e.target.closest('[data-file]');if(!b||b.disabled)return;
+  const i=$('#composeFile');i.value=b.dataset.file;i.dispatchEvent(new Event('input'));closePicker();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||dlgResolve)return;
+  if($('#pickerVeil').classList.contains('show'))closePicker();else if($('#logVeil').classList.contains('show'))closeLogs();
+});
+// ---- Drag and drop reordering of the stack list ----
+// The whole row lifts off the list like a window: it follows the pointer freely while the
+// other rows slide out of its way and a dashed slot shows where it will land.
+let dragging=null,dragPending=null;
+async function saveOrder(){
+  const order=[...document.querySelectorAll('#stacks .stk')].map(el=>el.dataset.id);
+  try{await api('/api/stacks/order',{method:'POST',body:JSON.stringify({order})})}
+  catch(e){await showAlert(e.message,{title:'Could not save the order'});}
+  refresh();
+}
+function dragListen(on){
+  const f=on?'addEventListener':'removeEventListener';
+  document[f]('pointermove',dragMove);document[f]('pointerup',dragUp);
+  document[f]('pointercancel',dragCancel);document[f]('keydown',dragKey,true);
+}
+function dragStart(el,e){
+  const r=el.getBoundingClientRect();
+  let cols=getComputedStyle(el).gridTemplateColumns;
+  if(!/^[\d.]+px/.test(cols))cols='minmax(0,1fr)';
+  const ph=document.createElement('div');
+  ph.className='route-ph';ph.style.height=r.height+'px';
+  el.parentNode.insertBefore(ph,el);
+  Object.assign(el.style,{width:r.width+'px',height:r.height+'px',gridTemplateColumns:cols});
+  el.classList.add('dragging');
+  document.body.classList.add('drag-active');
+  const sel=getSelection&&getSelection();if(sel)sel.removeAllRanges();
+  dragging={el,ph,id:e.pointerId,ox:e.clientX-r.left,oy:e.clientY-r.top,x:e.clientX,y:e.clientY,moved:false,raf:0};
+  dragTick();
+}
+function dragPlace(){
+  const d=dragging,w=d.el.offsetWidth,h=d.el.offsetHeight;
+  const left=Math.min(Math.max(d.x-d.ox,-w+80),innerWidth-80);
+  const top=Math.min(Math.max(d.y-d.oy,-h+30),innerHeight-30);
+  d.el.style.left=left+'px';d.el.style.top=top+'px';
+}
+function dragReorder(){
+  const d=dragging,root=$('#stacks');
+  const r=d.el.getBoundingClientRect(),cy=r.top+r.height/2;
+  const others=[...root.querySelectorAll('.stk')].filter(x=>x!==d.el);
+  let idx=0;
+  for(const o of others){const b=o.getBoundingClientRect();if(b.top+b.height/2<cy)idx++}
+  const ref=others[idx]||null;
+  let next=d.ph.nextElementSibling;if(next===d.el)next=next.nextElementSibling;
+  if(next===ref)return;
+  const first=new Map(others.map(o=>[o,o.getBoundingClientRect().top]));
+  root.insertBefore(d.ph,ref);d.moved=true;
+  for(const o of others){
+    const dy=first.get(o)-o.getBoundingClientRect().top;
+    if(dy)o.animate([{transform:`translateY(${dy}px)`},{transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.8,.2,1)'});
+  }
+}
+function dragTick(){
+  const d=dragging;if(!d)return;
+  const edge=70;let s=0;
+  if(d.y<edge)s=-Math.ceil((edge-d.y)/4);else if(d.y>innerHeight-edge)s=Math.ceil((d.y-(innerHeight-edge))/4);
+  if(s)window.scrollBy(0,Math.max(-26,Math.min(26,s)));
+  dragPlace();dragReorder();
+  d.raf=requestAnimationFrame(dragTick);
+}
+function dragMove(e){
+  if(dragging){if(e.pointerId!==dragging.id)return;dragging.x=e.clientX;dragging.y=e.clientY;return}
+  const p=dragPending;if(!p||e.pointerId!==p.id)return;
+  if(Math.hypot(e.clientX-p.x,e.clientY-p.y)>=p.threshold){
+    dragPending=null;
+    if(p.el.isConnected)dragStart(p.el,e);else dragListen(false);
+  }
+}
+function dragFinish(cancel){
+  const d=dragging;
+  if(!d){dragPending=null;dragListen(false);return}
+  dragging=null;cancelAnimationFrame(d.raf);dragListen(false);
+  document.body.classList.remove('drag-active');
+  const {el,ph}=d;
+  if(cancel){ph.remove();el.classList.remove('dragging');el.removeAttribute('style');refresh();return}
+  const from=el.getBoundingClientRect(),to=ph.getBoundingClientRect();
+  ph.replaceWith(el);
+  el.classList.remove('dragging');el.removeAttribute('style');
+  el.style.zIndex='5';
+  const anim=el.animate([
+    {transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(1.015)`,boxShadow:'0 18px 50px #000b'},
+    {transform:'none',boxShadow:'0 0 0 #0000'}
+  ],{duration:180,easing:'cubic-bezier(.2,.8,.2,1)'});
+  const done=()=>{el.style.zIndex=''};
+  anim.onfinish=done;anim.oncancel=done;
+  if(d.moved)saveOrder();
+}
+function dragUp(e){
+  if(dragging&&e.pointerId!==dragging.id)return;
+  if(!dragging)dragPending=null;
+  dragFinish(false);
+}
+function dragCancel(){dragFinish(true)}
+function dragKey(e){if(e.key==='Escape'&&dragging){e.preventDefault();e.stopPropagation();dragFinish(true)}}
+document.addEventListener('pointerdown',e=>{
+  if(dragging||dragPending)return;
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  const t=e.target;if(!t||!t.closest)return;
+  const el=t.closest('.stk');
+  if(!el||!$('#stacks').contains(el))return;
+  const handle=t.closest('.stk .drag');
+  // Handle: works for mouse, touch and pen. Rest of the row: mouse only, and never on buttons/links.
+  if(!handle&&(e.pointerType!=='mouse'||t.closest('button,a,input,select,textarea,label,summary')))return;
+  if(handle)e.preventDefault();
+  dragPending={el,id:e.pointerId,x:e.clientX,y:e.clientY,threshold:handle?2:6};
+  dragListen(true);
+});
+// Keyboard: focus the handle, then Arrow Up / Arrow Down moves the stack.
+document.addEventListener('keydown',e=>{
+  const handle=e.target.closest&&e.target.closest('.stk .drag');
+  if(!handle||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;
+  e.preventDefault();
+  const el=handle.closest('.stk'),sib=e.key==='ArrowUp'?el.previousElementSibling:el.nextElementSibling;
+  if(!sib||!sib.classList.contains('stk'))return;
+  if(e.key==='ArrowUp')sib.before(el);else sib.after(el);
+  handle.focus();
+  clearTimeout(window._orderTimer);window._orderTimer=setTimeout(saveOrder,500);
+});
+
+checkSession();setInterval(()=>{if(!$('#loginveil').classList.contains('show')&&!$('#logVeil').classList.contains('show')&&!dragging)refresh()},15000);
+
+</script></body></html>
