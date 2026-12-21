@@ -28,6 +28,27 @@ systemctl start owncloud.service
 journalctl -u owncloud.service -n 20
 ```
 
+## What's new in v2
+
+**Interval health check** for each stack. It is off by default.
+
+- Checks one container every N minutes and restarts it if it is not healthy.
+- Can restart other containers first (for example a database and Redis) and wait up to 3 minutes for them.
+- Set it up with the **Health check** button on a stack card. Enter `0` as the interval to turn it off.
+- Runs on the host as a systemd timer, so it keeps working if the manager container is down.
+- **Stop** pauses the check until **Start now** or the next reboot.
+- A container without a Docker healthcheck is restarted only when it is not running.
+
+Example for ownCloud:
+
+| Field | Value |
+| --- | --- |
+| Interval (minutes) | `5` |
+| Container to watch | `owncloud` |
+| Restart first | `owncloud-db, owncloud-redis` |
+
+If you have your own interval job for the same containers, disable it so the two do not restart them at the same time.
+
 ## Features
 
 - **Existing stack detection**: the **Found on this host** list under *Boot stacks* shows hand-written systemd units that run `docker compose -f … -p … up` and already have a timer with a boot delay (`OnBootSec`), like the `owncloud.service` / `owncloud.timer` above. Stacks without a delay are not listed. **Import** creates a managed `bootstack-<name>` timer with the same delay (editable) and disables the old timer so the stack is not started twice; the old unit files are left in place. **Rescan** refreshes the list.
