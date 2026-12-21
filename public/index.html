@@ -117,7 +117,7 @@ input[type="radio"]:focus-visible{outline:2px solid var(--blue);outline-offset:3
 .route.dragging{opacity:.92;border-color:#35b8ed;box-shadow:0 10px 30px #0008;position:relative;z-index:5}
 .routes.sorting{user-select:none;-webkit-user-select:none}
 
-.dlg-input{display:block;width:100%;box-sizing:border-box;margin-top:14px;padding:10px 12px;border:1px solid #43566d;border-radius:10px;background:#111a27;color:var(--text);font:inherit}.dlg-input:focus{outline:none;border-color:#35b8ed}
+.dlg-choices{margin-top:12px;white-space:normal}.dlg-choices label{display:flex;gap:10px;align-items:center;padding:7px 0;cursor:pointer}.dlg-input{display:block;width:100%;box-sizing:border-box;margin-top:14px;padding:10px 12px;border:1px solid #43566d;border-radius:10px;background:#111a27;color:var(--text);font:inherit}.dlg-input:focus{outline:none;border-color:#35b8ed}
 .rline:not(.rname){font-size:12.5px}
 @media(max-width:800px){.routes{grid-template-columns:minmax(0,1fr) 104px 88px}.routes>.route{grid-template-columns:subgrid}}
 .wrap{padding-bottom:0}.footer{margin-bottom:0;padding-bottom:12px}
@@ -319,16 +319,17 @@ function showDialog({title='Notice',message='',confirmText='OK',cancelText=null,
     const box=$('#dlgBox');box.className='dlg-box'+(tone==='info'?'':' '+tone);
     $('#dlgIcon').textContent=tone==='danger'||tone==='warn'?'!':'i';
     $('#dlgTitle').textContent=title;
-    $('#dlgMsg').innerHTML=dlgHtml(message)+(input?`<input id="dlgInput" class="dlg-input" type="text" maxlength="${input.max||60}" autocomplete="off" placeholder="${esc(input.placeholder||'')}" value="${esc(input.value||'')}">`:'');
+    $('#dlgMsg').innerHTML=dlgHtml(message)+(!input?'':input.choices?`<div class="dlg-choices">${input.choices.map(c=>`<label><input type="${input.multi?'checkbox':'radio'}" name="dlgChoice" value="${esc(c.value)}"${c.checked?' checked':''}> <span>${esc(c.label)}</span></label>`).join('')}</div>`:`<input id="dlgInput" class="dlg-input" type="text" maxlength="${input.max||60}" autocomplete="off" placeholder="${esc(input.placeholder||'')}" value="${esc(input.value||'')}">`);
     const ok=$('#dlgOk'),cancel=$('#dlgCancel');
     ok.textContent=confirmText;ok.className='btn'+(tone==='danger'?' danger':'');
     cancel.textContent=cancelText||'Cancel';cancel.style.display=cancelText?'':'none';
     const veil=$('#dlgVeil');veil.classList.add('show');veil.setAttribute('aria-hidden','false');
-    (document.getElementById('dlgInput')||ok).focus();
+    (document.querySelector('#dlgInput,#dlgBox .dlg-choices input')||ok).focus();
   });
 }
 function closeDialog(result){
   const inp=document.getElementById('dlgInput');if(inp&&result===true)result=inp.value.trim()||true;
+  if(result===true&&document.querySelector('#dlgBox .dlg-choices'))result=[...document.querySelectorAll('#dlgBox .dlg-choices input:checked')].map(x=>x.value).join(', ')||true;
   const veil=$('#dlgVeil');veil.classList.remove('show');veil.setAttribute('aria-hidden','true');
   const r=dlgResolve;dlgResolve=null;
   if(dlgLastFocus&&dlgLastFocus.focus)try{dlgLastFocus.focus()}catch{}
@@ -344,7 +345,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target&&e.target.id==='dlgInput'){e.preventDefault();closeDialog(true);return}
   if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeDialog(false)}
   else if(e.key==='Tab'){
-    const f=[...document.querySelectorAll('#dlgBox button,#dlgBox a')].filter(x=>x.offsetParent!==null);
+    const f=[...document.querySelectorAll('#dlgBox button,#dlgBox a,#dlgBox input')].filter(x=>x.offsetParent!==null);
     if(!f.length)return;const first=f[0],last=f[f.length-1];
     if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
     else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
@@ -513,8 +514,16 @@ $('#stacks').addEventListener('click',async e=>{
       const every=await ask('Check every how many minutes? Enter 0 to turn the check off.',String(s.healthMin||5),'Minutes');
       if(every===null)return;const intervalMin=Number(every||NaN);let container='',restartFirst='';
       if(intervalMin!==0){
-        container=await ask('Container to watch. It is restarted when it is not healthy.',s.healthContainer||'','e.g. owncloud');if(container===null)return;
-        restartFirst=await ask('Containers to restart first, separated by commas. Leave empty for none.',(s.healthDeps||[]).join(', '),'e.g. owncloud-db, owncloud-redis','Save');if(restartFirst===null)return;
+        const list=(await api(`/api/stacks/${id}/containers`)).containers;
+        const pick=async(message,selected,multi,skip,confirmText)=>{
+          const choices=list.filter(c=>c.name!==skip).map(c=>({value:c.name,label:`${c.name} (${c.status})`,checked:selected.includes(c.name)}));
+          if(!choices.length)return multi?'':null;
+          const r=await showDialog({title:'Health check',message,confirmText,cancelText:'Cancel',input:{choices,multi}});return r===false?null:r===true?'':r};
+        if(list.length){
+          container=await pick('Container to watch. It is restarted when it is not healthy.',[s.healthContainer],false,'','Next');if(container===null)return;
+          if(!container){await showAlert('Select a container to watch.');return}
+          restartFirst=await pick('Containers to restart first. Tick none if not needed.',s.healthDeps||[],true,container,'Save');if(restartFirst===null)return;
+        }else{await showAlert('No containers found for this stack. Start it once, then set up the health check.');return}
       }
       await call(`/api/stacks/${id}/health`,'POST',{intervalMin,container,restartFirst});
     }
