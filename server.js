@@ -636,6 +636,11 @@ app.post("/api/stacks/:id/health", wrap(async req => {
   writeStacks(config);
   return {};
 }));
+app.get("/api/stacks/:id/containers", wrap(async req => {
+  const s = getStack(req.params.id);
+  const out = await must([DOCKER_BIN, "ps", "-a", "--filter", `label=com.docker.compose.project=${s.project.toLowerCase()}`, "--format", "{{.Names}}|{{.Status}}"]);
+  return { containers: out.split("\n").filter(Boolean).map(l => { const [name, status] = l.split("|"); return { name, status }; }).sort((a, b) => a.name.localeCompare(b.name)) };
+}));
 app.get("/api/stacks/:id/logs", wrap(async req => {
   const s = getStack(req.params.id);
   const n = Math.min(500, Math.max(10, Number(req.query.lines) || 50));

@@ -28,13 +28,21 @@ systemctl start owncloud.service
 journalctl -u owncloud.service -n 20
 ```
 
+## What's new in v2.2
+
+- **Pick containers from a list**: the **Health check** dialog lists the stack's containers with their status, so there is no need to type names.
+
+## What's new in v2.1
+
+- **Import fix**: unit files left over from an earlier Boot Stack Manager install are now reused. If a unit with the same name was written by something else, the imported stack gets another name, such as `owncloud-2`.
+
 ## What's new in v2
 
 **Interval health check** for each stack. It is off by default.
 
 - Checks one container every N minutes and restarts it if it is not healthy.
 - Can restart other containers first (for example a database and Redis) and wait up to 3 minutes for them.
-- Set it up with the **Health check** button on a stack card. Enter `0` as the interval to turn it off.
+- Set it up with the **Health check** button on a stack card, then pick the containers from the list. Enter `0` as the interval to turn it off.
 - Runs on the host as a systemd timer, so it keeps working if the manager container is down.
 - **Stop** pauses the check until **Start now** or the next reboot.
 - A container without a Docker healthcheck is restarted only when it is not running.
