@@ -1,6 +1,6 @@
 {
   "name": "boot-stack-manager",
-  "version": "1.0",
+  "version": "2.0",
   "private": true,
   "description": "Authenticated web UI for managing systemd boot timers that start Docker Compose stacks",
   "main": "server.js",

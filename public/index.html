@@ -319,7 +319,7 @@ function showDialog({title='Notice',message='',confirmText='OK',cancelText=null,
     const box=$('#dlgBox');box.className='dlg-box'+(tone==='info'?'':' '+tone);
     $('#dlgIcon').textContent=tone==='danger'||tone==='warn'?'!':'i';
     $('#dlgTitle').textContent=title;
-    $('#dlgMsg').innerHTML=dlgHtml(message)+(input?`<input id="dlgInput" class="dlg-input" type="text" maxlength="60" autocomplete="off" placeholder="${esc(input.placeholder||'')}" value="${esc(input.value||'')}">`:'');
+    $('#dlgMsg').innerHTML=dlgHtml(message)+(input?`<input id="dlgInput" class="dlg-input" type="text" maxlength="${input.max||60}" autocomplete="off" placeholder="${esc(input.placeholder||'')}" value="${esc(input.value||'')}">`:'');
     const ok=$('#dlgOk'),cancel=$('#dlgCancel');
     ok.textContent=confirmText;ok.className='btn'+(tone==='danger'?' danger':'');
     cancel.textContent=cancelText||'Cancel';cancel.style.display=cancelText?'':'none';
@@ -476,9 +476,10 @@ function stackRow(s){
   chips.push(!s.fileExists?chip('off','Compose file missing'):!c.total?chip('unknown','No containers yet'):c.running===c.total?chip('',`Running ${c.running}/${c.total}`):c.running===0?chip('off',`Stopped 0/${c.total}`):chip('unknown',`Running ${c.running}/${c.total}`));
   chips.push(!s.unitsPresent?chip('off','Unit files missing'):s.timerEnabled?chip('info','Boot timer on'):chip('unknown','Boot timer off'));
   chips.push(s.serviceState==='activating'?chip('info','Starting…'):s.result==='success'&&s.lastRun?chip('','Last run OK'):s.result&&s.result!=='success'?chip('off','Last run failed'):chip('unknown','Not run yet'));
+  if(s.healthMin)chips.push(s.healthFailed?chip('off','Health check failed'):s.healthActive?chip('info',`Health check ${s.healthMin} min`):chip('unknown','Health check paused'));
   const btn=(act,label,cls='secondary')=>`<button class="btn ${cls}" type="button" data-act="${act}" data-id="${esc(s.id)}">${label}</button>`;
   return `<article class="stk" data-id="${esc(s.id)}"><button type="button" class="drag" title="Drag to reorder" aria-label="Reorder ${esc(s.name)}: drag, or use the up and down arrow keys"><svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor" aria-hidden="true"><circle cx="4" cy="3" r="1.6"/><circle cx="10" cy="3" r="1.6"/><circle cx="4" cy="9" r="1.6"/><circle cx="10" cy="9" r="1.6"/><circle cx="4" cy="15" r="1.6"/><circle cx="10" cy="15" r="1.6"/></svg></button><div class="stk-head"><div style="min-width:0"><div class="name">${esc(s.name)}</div><div class="meta mono">${esc(s.composeFile)}</div><div class="meta">Project <b>${esc(s.project)}</b> · starts ${esc(fmtMin(s.delaySec))} after boot${s.lastRun?` · last run ${esc(s.lastRun)}`:''}</div></div><div class="chips">${chips.join('')}</div></div>
-  <div class="actions">${btn('start','▶ Start now','')}${btn('stop','■ Stop')}${btn('logs','Logs')}${btn('timer',s.timerEnabled?'Disable timer':'Enable timer')}${btn('delay','Change delay')}${btn('remove','Remove','danger')}</div></article>`;
+  <div class="actions">${btn('start','▶ Start now','')}${btn('stop','■ Stop')}${btn('logs','Logs')}${btn('timer',s.timerEnabled?'Disable timer':'Enable timer')}${btn('delay','Change delay')}${btn('health','Health check')}${btn('remove','Remove','danger')}</div></article>`;
 }
 function render(d){
   const w=$('#storageWarn');w.hidden=!d.storageProblem;w.textContent=d.storageProblem?'Storage problem: '+d.storageProblem+' The manager is using its last known stacks and tried to save them again. Check the ./data folder.':'';
@@ -507,6 +508,16 @@ $('#stacks').addEventListener('click',async e=>{
     if(act==='start'){b.disabled=true;await call(`/api/stacks/${id}/start`);openLogs(id);setTimeout(()=>{if(logId===id)loadLogs();refresh()},3000)}
     else if(act==='stop'){if(!await askConfirm(`Stop all containers of “${s.name}”?\n\nThis runs docker compose stop. Your data is kept and the boot timer is not changed.`,{title:'Stop stack',confirmText:'Stop',tone:'warn'}))return;b.disabled=true;b.textContent='Stopping…';await call(`/api/stacks/${id}/stop`)}
     else if(act==='timer')await call(`/api/stacks/${id}/timer`,'POST',{enabled:!s.timerEnabled});
+    else if(act==='health'){
+      const ask=async(message,value,placeholder,confirmText='Next')=>{const r=await showDialog({title:'Health check',message,confirmText,cancelText:'Cancel',input:{value,placeholder,max:300}});return r===false?null:r===true?'':r};
+      const every=await ask('Check every how many minutes? Enter 0 to turn the check off.',String(s.healthMin||5),'Minutes');
+      if(every===null)return;const intervalMin=Number(every||NaN);let container='',restartFirst='';
+      if(intervalMin!==0){
+        container=await ask('Container to watch. It is restarted when it is not healthy.',s.healthContainer||'','e.g. owncloud');if(container===null)return;
+        restartFirst=await ask('Containers to restart first, separated by commas. Leave empty for none.',(s.healthDeps||[]).join(', '),'e.g. owncloud-db, owncloud-redis','Save');if(restartFirst===null)return;
+      }
+      await call(`/api/stacks/${id}/health`,'POST',{intervalMin,container,restartFirst});
+    }
     else if(act==='delay'){
       const res=await showDialog({title:'Change delay',message:'Minutes to wait after boot before the stack starts. Applies from the next boot.',confirmText:'Save',cancelText:'Cancel',input:{value:String(s.delaySec/60),placeholder:'Minutes'}});
       if(!res)return;const m=Number(typeof res==='string'?res:s.delaySec/60);

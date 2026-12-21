@@ -336,8 +336,71 @@ Unit=${unit(s.id, "service")}
 [Install]
 WantedBy=timers.target
 `;
+// ---- Interval health check --------------------------------------------------
+// Every healthMin minutes: if the watched container is not healthy, restart the "restart first"
+// containers, wait (up to 3 minutes) for them, then restart the watched container.
+const CONTAINER_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+function cleanHealth(b) {
+  const healthMin = Number(b.intervalMin);
+  if (!Number.isInteger(healthMin) || healthMin < 0 || healthMin > 1440) throw new Error("Interval must be a whole number of minutes from 0 (off) to 1440.");
+  if (!healthMin) return { healthMin: 0 };
+  const healthContainer = String(b.container || "").trim();
+  const healthDeps = [...new Set(String(b.restartFirst || "").split(/[\s,]+/).filter(Boolean))].filter(n => n !== healthContainer);
+  if (![healthContainer, ...healthDeps].every(n => CONTAINER_RE.test(n))) throw new Error("Enter valid container names.");
+  return { healthMin, healthContainer, healthDeps };
+}
+function healthScript(s) {   // must not contain double quotes or backslashes (see healthText)
+  const main = s.healthContainer, deps = s.healthDeps.join(" ");
+  const tpl = "{{if .State.Health}}{{.State.Health.Status}}{{else}}none-{{.State.Status}}{{end}}";
+  return [
+    `[ $(cut -d. -f1 /proc/uptime) -ge ${s.delaySec + 60} ] || exit 0`,   // leave the boot timer time to work
+    `s() { ${DOCKER_BIN} inspect -f '${tpl}' $1; }`,
+    `x=$(s ${main}) || exit 1`,
+    `case $x in healthy|starting|none-running) exit 0;; esac`,
+    `echo ${main} is $x, restarting`,
+    ...(deps ? [
+      `${DOCKER_BIN} restart ${deps} || exit 1`,
+      `i=0`,
+      `for d in ${deps}; do until case $(s $d) in healthy|none-running) true;; *) false;; esac || [ $i -ge 36 ]; do sleep 5; i=$((i+1)); done; done`
+    ] : []),
+    `${DOCKER_BIN} restart ${main}`
+  ].join("; ");
+}
+// systemd expands $ and % itself, so both are doubled.
+const healthText = s => `# Managed by Boot Stack Manager. Changes made here may be overwritten.
+[Unit]
+Description=Health check for ${s.name}
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=600
+ExecStart=/bin/sh -c "${healthScript(s).replace(/\$/g, "$$$$").replace(/%/g, "%%")}"
+`;
+const healthTimerText = s => `# Managed by Boot Stack Manager. Changes made here may be overwritten.
+[Unit]
+Description=Check ${s.name} health every ${s.healthMin}min
+
+[Timer]
+OnActiveSec=${s.healthMin}min
+OnUnitInactiveSec=${s.healthMin}min
+AccuracySec=5s
+Unit=${unit(s.id, "health.service")}
+
+[Install]
+WantedBy=timers.target
+`;
+const UNIT_TEXT = { service: serviceText, timer: timerText, "health.service": healthText, "health.timer": healthTimerText };
+async function removeHealth(id) {
+  await host(["systemctl", "disable", "--now", unit(id, "health.timer")]);
+  await host(["systemctl", "stop", unit(id, "health.service")]);
+  await host(["rm", "-f", unitPath(id, "health.service"), unitPath(id, "health.timer")]);
+  await host(["systemctl", "daemon-reload"]);
+  await host(["systemctl", "reset-failed", unit(id, "health.service")]);
+}
 async function writeUnits(s, which = ["service", "timer"]) {
-  for (const k of which) await must(["tee", unitPath(s.id, k)], { input: k === "service" ? serviceText(s) : timerText(s) });
+  for (const k of which) await must(["tee", unitPath(s.id, k)], { input: UNIT_TEXT[k](s) });
   await must(["systemctl", "daemon-reload"]);
 }
 function getStack(id) {
@@ -346,11 +409,13 @@ function getStack(id) {
   return s;
 }
 async function stackInfo(s) {
-  const [t, v, c, f] = await Promise.all([
+  const [t, v, c, f, h, hs] = await Promise.all([
     host(["systemctl", "show", unit(s.id, "timer"), "-p", "LoadState,ActiveState,UnitFileState,LastTriggerUSec"]),
     host(["systemctl", "show", unit(s.id, "service"), "-p", "LoadState,ActiveState,SubState,Result,ExecMainStatus,ExecMainExitTimestamp"]),
     host([DOCKER_BIN, "ps", "-a", "--filter", `label=com.docker.compose.project=${s.project.toLowerCase()}`, "--format", "{{.State}}"]),
-    host(["test", "-f", s.composeFile])
+    host(["test", "-f", s.composeFile]),
+    host(["systemctl", "show", unit(s.id, "health.timer"), "-p", "ActiveState"]),
+    host(["systemctl", "show", unit(s.id, "health.service"), "-p", "Result"])
   ]);
   const tm = kv(t.out), sv = kv(v.out);
   const states = c.code === 0 ? c.out.split("\n").filter(Boolean) : [];
@@ -364,6 +429,8 @@ async function stackInfo(s) {
     result: sv.Result || "",
     lastRun: sv.ExecMainExitTimestamp || "",
     fileExists: f.code === 0,
+    healthActive: kv(h.out).ActiveState === "active",
+    healthFailed: Boolean(s.healthMin) && !["", "success"].includes(kv(hs.out).Result || ""),
     containers: { total: states.length, running: states.filter(x => x === "running").length }
   };
 }
@@ -506,9 +573,16 @@ app.post("/api/stacks/order", wrap(async req => {
   writeStacks(config);
   return {};
 }));
-app.post("/api/stacks/:id/start", wrap(async req => { const s = getStack(req.params.id); await must(["systemctl", "start", "--no-block", unit(s.id, "service")]); return {}; }));
+app.post("/api/stacks/:id/start", wrap(async req => {
+  const s = getStack(req.params.id);
+  await must(["systemctl", "start", "--no-block", unit(s.id, "service")]);
+  if (s.healthMin) await must(["systemctl", "restart", unit(s.id, "health.timer")]);   // resume after Stop
+  return {};
+}));
 app.post("/api/stacks/:id/stop", wrap(async req => {
   const s = getStack(req.params.id);
+  // Pause the health check first, or it would restart what is being stopped.
+  if (s.healthMin) await must(["systemctl", "stop", unit(s.id, "health.timer"), unit(s.id, "health.service")]);
   await must([DOCKER_BIN, "compose", "-f", s.composeFile, "-p", s.project, "stop"], { timeout: 240000 });
   return {};
 }));
@@ -523,14 +597,34 @@ app.post("/api/stacks/:id/delay", wrap(async req => {
   const s = config.stacks.find(x => x.id === req.params.id);
   if (!s) throw new Error("Stack not found.");
   s.delaySec = cleanStack({ ...s, delaySec: req.body.delaySec }).delaySec;
-  await writeUnits(s, ["timer"]);   // applies from the next boot; a timer that already fired is not re-run
+  await writeUnits(s, s.healthMin ? ["timer", "health.service"] : ["timer"]);   // applies from the next boot; a timer that already fired is not re-run
+  writeStacks(config);
+  return {};
+}));
+app.post("/api/stacks/:id/health", wrap(async req => {
+  const config = readStacks();
+  const s = config.stacks.find(x => x.id === req.params.id);
+  if (!s) throw new Error("Stack not found.");
+  const health = cleanHealth(req.body || {});
+  if (!health.healthMin) {
+    await removeHealth(s.id);
+    delete s.healthContainer; delete s.healthDeps; delete s.healthMin;
+  } else {
+    for (const n of [health.healthContainer, ...health.healthDeps]) {
+      if ((await host([DOCKER_BIN, "inspect", "--type", "container", "-f", "{{.Id}}", n])).code !== 0) throw new Error(`Container not found on the host: ${n}`);
+    }
+    Object.assign(s, health);
+    await writeUnits(s, ["health.service", "health.timer"]);
+    await must(["systemctl", "enable", unit(s.id, "health.timer")]);
+    await must(["systemctl", "restart", unit(s.id, "health.timer")]);
+  }
   writeStacks(config);
   return {};
 }));
 app.get("/api/stacks/:id/logs", wrap(async req => {
   const s = getStack(req.params.id);
   const n = Math.min(500, Math.max(10, Number(req.query.lines) || 50));
-  const r = await host(["journalctl", "-u", unit(s.id, "service"), "-n", String(n), "--no-pager", "-o", "short-iso"], { timeout: 20000 });
+  const r = await host(["journalctl", "-u", unit(s.id, "service"), ...(s.healthMin ? ["-u", unit(s.id, "health.service")] : []), "-n", String(n), "--no-pager", "-o", "short-iso"], { timeout: 20000 });
   return { logs: r.out || "No log entries yet. The service has not run." };
 }));
 app.delete("/api/stacks/:id", wrap(async req => {
@@ -538,6 +632,7 @@ app.delete("/api/stacks/:id", wrap(async req => {
   const s = config.stacks.find(x => x.id === req.params.id);
   if (!s) throw new Error("Stack not found.");
   await host(["systemctl", "disable", "--now", unit(s.id, "timer")]);
+  await removeHealth(s.id);
   await host(["rm", "-f", unitPath(s.id, "service"), unitPath(s.id, "timer")]);
   await Promise.all([host(["systemctl", "daemon-reload"]), host(["systemctl", "reset-failed", unit(s.id, "service")])]);
   config.stacks = config.stacks.filter(x => x.id !== s.id);

@@ -34,6 +34,7 @@ journalctl -u owncloud.service -n 20
 - Add a stack: pick a compose file (**Browse** scans `/DATA/.casaos/apps` and `/DATA/AppData`) or type the path, set the project name and the delay in minutes.
 - **Reorder stacks**: drag a card by its handle (or anywhere on it with a mouse), or focus the handle and press Arrow Up / Arrow Down. The order is saved to `stacks.json`. Same behaviour as Tailscale HTTPS Manager.
 - Per stack: **Start now**, **Stop** (`docker compose stop`), **Logs** (`journalctl -u … -n 80`, with Refresh), **Enable/Disable timer**, **Change delay**, **Remove**.
+- **Health check** (per stack, off by default): every N minutes, if the watched container is not healthy, restart the listed containers first (e.g. database and Redis), wait up to 3 minutes for them, then restart the watched one. Runs on the host as `bootstack-<name>.health.service` / `.health.timer`. A container without a Docker healthcheck is restarted only when it is not running. It does nothing until the boot delay plus 1 minute has passed. **Stop** pauses it until **Start now** or the next reboot; its output appears under **Logs**.
 - Live status: running containers, boot timer on/off, result and time of the last run, missing compose file / unit files.
 - Login page, optional two-factor authentication (TOTP + recovery codes), failed-login lockout and an HTTPS-only switch, as in Tailscale HTTPS Manager.
 - Units are named `bootstack-<name>.service` / `.timer` (change with `UNIT_PREFIX`), so they never overwrite your own units.
