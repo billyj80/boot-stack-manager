@@ -460,12 +460,27 @@ async function addStack(body, { uniqueId = false } = {}) {
   if (!ID_RE.test(base)) throw new Error("The name needs at least one letter or digit.");
   const config = readStacks();
   s.id = base;
-  if (uniqueId) for (let n = 2; config.stacks.some(x => x.id === s.id); n++) s.id = `${base.slice(0, 36)}-${n}`;
+  // A unit file blocks a name only if this manager did not write it. Ones it did write, for a stack
+  // no longer in stacks.json (for example after the data folder changed), are left over and reused.
+  const foreignUnit = async id => {
+    for (const k of ["service", "timer"]) {
+      if ((await host(["test", "-e", unitPath(id, k)])).code !== 0) continue;
+      if (!(await host(["cat", unitPath(id, k)])).out.startsWith("# Managed by Boot Stack Manager")) return unit(id, k);
+    }
+    return "";
+  };
+  if (uniqueId) for (let n = 2; config.stacks.some(x => x.id === s.id) || await foreignUnit(s.id); n++) {
+    if (n > 50) throw new Error("Could not find a free unit name.");
+    s.id = `${base.slice(0, 36)}-${n}`;
+  }
   if (config.stacks.some(x => x.id === s.id)) throw new Error("A stack with that name already exists.");
   if (config.stacks.some(x => x.composeFile === s.composeFile && x.project === s.project)) throw new Error("That compose file and project are already managed.");
   if ((await host(["test", "-f", s.composeFile])).code !== 0) throw new Error(`Compose file not found on the host: ${s.composeFile}`);
-  for (const k of ["service", "timer"]) if ((await host(["test", "-e", unitPath(s.id, k)])).code === 0) throw new Error(`${unit(s.id, k)} already exists on the host and is not managed here. Pick another name.`);
+  const taken = await foreignUnit(s.id);
+  if (taken) throw new Error(`${taken} already exists on the host and is not managed here. Pick another name.`);
+  await removeHealth(s.id);   // drop any left-over health check under this name
   try {
+    await host(["systemctl", "disable", "--now", unit(s.id, "timer")]);   // reset a left-over timer
     await writeUnits(s);
     if (body.enableTimer !== false) await must(["systemctl", "enable", unit(s.id, "timer")]);
     if (body.startNow === true) await must(["systemctl", "start", "--no-block", unit(s.id, "service")]);
