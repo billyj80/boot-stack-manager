@@ -28,6 +28,19 @@ systemctl start owncloud.service
 journalctl -u owncloud.service -n 20
 ```
 
+## What's new in v2.3
+
+**Quicker sign-in**
+- A new **Remember username** switch in Settings, under **Sign-in screen**, fills in your username so you only type your password. The cursor starts in the password box.
+- It is off by default and applies only to the browser where you turn it on. The switch never saves your password.
+- The sign-in box no longer starts with `admin` filled in. Turn the switch on if you want your username filled in.
+
+**Show password**
+- A new eye button shows or hides your password on the sign-in screen and in the **Disable 2FA** form.
+
+**Settings**
+- Removed the extra gap above Support.
+
 ## What's new in v2.2
 
 - **Pick containers from a list**: the **Health check** dialog lists the stack's containers with their status, so there is no need to type names.

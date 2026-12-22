@@ -168,6 +168,9 @@ body.drag-active,body.drag-active *{cursor:grabbing!important;user-select:none!i
 #stacks>.stk:not(.dragging){cursor:grab}
 #stacks>.stk .btn,#stacks>.stk a{cursor:pointer}
 body.drag-active,body.drag-active *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+#setErr:empty{display:none}
+.field{display:grid;gap:6px;color:var(--muted);font-size:12px}.reveal{position:relative;display:block}.reveal input{padding-right:48px}.reveal input::-ms-reveal{display:none}
+.eye{position:absolute;top:0;bottom:0;right:0;width:44px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:9px;background:none;color:var(--muted);cursor:pointer}.eye:hover{color:var(--text)}.eye:focus-visible{outline:2px solid var(--blue);outline-offset:-4px}.eye:not(.on) .slash{display:none}
 </style>
 </head>
 <body>
@@ -175,8 +178,8 @@ body.drag-active,body.drag-active *{cursor:grabbing!important;user-select:none!i
   <div class="loginhead"><div class="logo"><img src="/icon.svg" alt="" aria-hidden="true"></div><div><h2>Welcome back</h2><div class="sub">Boot Stack Manager</div></div></div>
   <p id="loginIntro">Sign in to manage your boot stacks.</p>
   <form id="loginForm">
-    <label>Username<input name="username" autocomplete="username" value="admin" required></label>
-    <label>Password<input name="password" type="password" autocomplete="current-password" required autofocus></label>
+    <label>Username<input name="username" autocomplete="username" required></label>
+    <div class="field"><label for="loginPass">Password</label><span class="reveal"><input id="loginPass" name="password" type="password" autocomplete="current-password" required><button type="button" class="eye" aria-label="Show password" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg></button></span></div>
     <button class="btn" type="submit" id="loginBtn">Sign in</button>
     <div class="loginerr" id="loginerr"></div>
   </form>
@@ -221,6 +224,11 @@ body.drag-active,body.drag-active *{cursor:grabbing!important;user-select:none!i
 <div class="set-row"><div><div class="set-val">HTTPS only</div><div class="meta" id="httpHint"></div></div><button class="switch" id="httpToggle" type="button" role="switch" aria-checked="false" aria-label="Block HTTP and allow HTTPS only" disabled><span class="knob" aria-hidden="true"></span></button></div>
 <div class="meta" id="httpNote"></div>
 </section>
+<section class="set-sec" aria-labelledby="h-user">
+<div class="set-sec-head"><h4 id="h-user">Sign-in screen</h4></div>
+<p class="set-desc">Fill in your username in this browser, so you only type your password. Don't turn this on for a shared computer.</p>
+<div class="set-row"><div class="set-val">Remember username</div><button class="switch" id="userToggle" type="button" role="switch" aria-checked="false" aria-label="Remember username"><span class="knob" aria-hidden="true"></span></button></div>
+</section>
 <section class="set-sec" aria-labelledby="h-tfa">
 <div class="set-sec-head"><h4 id="h-tfa">Two-factor authentication</h4><span class="status unknown" id="tfaState">…</span></div>
 <p class="set-desc">Ask for a code from an authenticator app each time you sign in, in addition to your password.</p>
@@ -240,9 +248,21 @@ let signingOut=false;
 let funnelPorts=[];
 let portDirty=false;
 let funnelOn=true;
-function showLogin(message=""){ resetLoginSteps(); for(const id of ['#settingsVeil','#pickerVeil']){const v=$(id);if(v){v.classList.remove('show');v.setAttribute('aria-hidden','true')}} $('#loginveil').classList.add('show'); $('#logoutBtn').style.display='none'; $('#settingsBtn').style.display='none'; if(message) $('#loginerr').textContent=message; }
+function showLogin(message=""){ resetLoginSteps(); for(const id of ['#settingsVeil','#pickerVeil']){const v=$(id);if(v){v.classList.remove('show');v.setAttribute('aria-hidden','true')}} $('#loginveil').classList.add('show'); $('#logoutBtn').style.display='none'; $('#settingsBtn').style.display='none'; if(message) $('#loginerr').textContent=message; setReveal($('#loginForm .eye'),false); focusLogin(); }
 function hideLogin(){ $('#loginveil').classList.remove('show'); $('#logoutBtn').style.display='inline-flex'; $('#settingsBtn').style.display='inline-flex'; $('#loginerr').textContent=''; }
 async function api(url,opts={}){const r=await fetch(url,{cache:'no-store',...opts,credentials:'same-origin',headers:{'Content-Type':'application/json',...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(r.status===401 && url!='/api/login' && url!='/api/login/2fa'){showLogin('Your session has expired. Please sign in again.');throw new Error('Please sign in.')}if(!r.ok)throw new Error(d.error||`Request failed (${r.status})`);return d}
+const USER_KEY='bsUsername';
+const savedUser=()=>{try{return localStorage.getItem(USER_KEY)||''}catch{return ''}};
+function storeUser(name){try{name?localStorage.setItem(USER_KEY,name):localStorage.removeItem(USER_KEY)}catch{}}
+function renderUserSec(){$('#userToggle').setAttribute('aria-checked',String(Boolean(savedUser())))}
+$('#userToggle').addEventListener('click',async()=>{
+  if(savedUser())storeUser('');
+  else{try{storeUser((await api('/api/session')).username)}catch(e){$('#setErr').textContent=e.message}}
+  renderUserSec();
+});
+function setReveal(btn,show){btn.previousElementSibling.type=show?'text':'password';btn.classList.toggle('on',show);btn.setAttribute('aria-pressed',String(show));btn.setAttribute('aria-label',show?'Hide password':'Show password')}
+document.addEventListener('click',e=>{const b=e.target.closest('.eye');if(b)setReveal(b,b.previousElementSibling.type==='password')});
+function focusLogin(){const u=$('#loginForm input[name="username"]');if(!u.value)u.value=savedUser();(u.value?$('#loginPass'):u).focus()}
 async function checkSession(){try{const s=await api('/api/session');if(s.authenticated){hideLogin();await Promise.all([refresh(),loadDockerApps()])}else showLogin()}catch(e){showLogin()}}
 $('#loginForm').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -255,6 +275,8 @@ $('#loginForm').addEventListener('submit',async e=>{
     const r=await api('/api/login',{method:'POST',body:JSON.stringify({username:f.get('username'),password:f.get('password')})});
     const passwordField=form.querySelector('input[name="password"]');
     if(passwordField) passwordField.value='';
+    setReveal(form.querySelector('.eye'),false);
+    if(savedUser())storeUser(f.get('username'));
     if(r.twoFactorRequired){showTwoFaStep();return}
     hideLogin();
     await Promise.all([refresh(),loadDockerApps()]);
@@ -356,7 +378,7 @@ document.addEventListener('keydown',e=>{
 let settingsData=null,tfaView='idle',tfaSetup=null,tfaCodes=null;
 function openSettings(){
   const v=$('#settingsVeil');v.classList.add('show');v.setAttribute('aria-hidden','false');
-  $('#setErr').textContent='';loadSettings();
+  $('#setErr').textContent='';renderUserSec();loadSettings();
 }
 async function closeSettings(){
   if(tfaCodes&&!await askConfirm('Your recovery codes are only shown once. Have you saved them?',{title:'Close settings',confirmText:'Yes, close',tone:'warn'}))return;
@@ -427,7 +449,7 @@ function renderTfa(){
     $('#tfaVerifyForm input').focus();
   }else if(tfaView==='disable'){
     box.innerHTML=`<form class="tfa-form" id="tfaDisableForm"><div class="meta" style="white-space:normal">To turn off two-factor authentication, confirm your password and enter a current code (or a recovery code).</div>
-<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<div class="field"><label for="tfaPass">Password</label><span class="reveal"><input id="tfaPass" name="password" type="password" autocomplete="current-password" required><button type="button" class="eye" aria-label="Show password" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg></button></span></div>
 <label>Authentication code<input name="code" inputmode="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="14" placeholder="123456" required></label>
 <div class="error" id="tfaErr" role="alert"></div>
 <div class="set-row end"><button class="btn secondary" type="button" id="tfaCancel">Cancel</button><button class="btn danger" type="submit" id="tfaDisableBtn">Disable 2FA</button></div></form>`;
