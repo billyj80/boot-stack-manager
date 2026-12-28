@@ -28,6 +28,14 @@ systemctl start owncloud.service
 journalctl -u owncloud.service -n 20
 ```
 
+## What's new in v2.6
+
+- Shorter button labels on stack cards, and a bin icon for **Remove**.
+
+## What's new in v2.5
+
+- **Hold** (per stack): stops the containers at shutdown, so `restart: unless-stopped` does not start them before the boot timer. It does not work with `restart: always`, and a power cut skips the stop. Disabling the boot timer turns it off.
+
 ## What's new in v2.4
 
 - **Delete leftovers**: **Found on this host** now also lists leftover units (our own units missing from the app, and old hand-written units for a managed stack), each with a **Delete** button. Detected timers can be deleted too.

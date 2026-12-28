@@ -391,7 +391,35 @@ Unit=${unit(s.id, "health.service")}
 [Install]
 WantedBy=timers.target
 `;
-const UNIT_TEXT = { service: serviceText, timer: timerText, "health.service": healthText, "health.timer": healthTimerText };
+// Hold until timer: stop the containers at shutdown, so Docker's "unless-stopped" leaves them off
+// until the boot timer runs. No Requires=, so restarting Docker alone does not trigger the stop.
+const holdText = s => `# Managed by Boot Stack Manager. Changes made here may be overwritten.
+[Unit]
+Description=Stop ${s.name} before shutdown
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+${serviceText(s).match(/^ExecStart=.*$/m)[0].replace(/^ExecStart=/, "ExecStop=").replace(/ up -d$/, " stop")}
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=multi-user.target
+`;
+// Stopping the unit would run "compose stop", so empty it first.
+async function removeHoldFile(n) {
+  if ((await host(["test", "-f", `${UNIT_DIR}/${n}`])).code !== 0) return;
+  await must(["tee", `${UNIT_DIR}/${n}`], { input: "[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/true\n\n[Install]\nWantedBy=multi-user.target\n" });
+  await must(["systemctl", "daemon-reload"]);
+  await host(["systemctl", "disable", "--now", n]);
+  await must(["rm", "-f", `${UNIT_DIR}/${n}`]);
+  await must(["systemctl", "daemon-reload"]);
+}
+const removeHold = id => removeHoldFile(unit(id, "hold.service"));
+const UNIT_TEXT = { "hold.service": holdText, service: serviceText, timer: timerText, "health.service": healthText, "health.timer": healthTimerText };
 async function removeHealth(id) {
   await host(["systemctl", "disable", "--now", unit(id, "health.timer")]);
   await host(["systemctl", "stop", unit(id, "health.service")]);
@@ -479,6 +507,7 @@ async function addStack(body, { uniqueId = false } = {}) {
   const taken = await foreignUnit(s.id);
   if (taken) throw new Error(`${taken} already exists on the host and is not managed here. Pick another name.`);
   await removeHealth(s.id);   // drop any left-over health check under this name
+  await removeHold(s.id);
   try {
     await host(["systemctl", "disable", "--now", unit(s.id, "timer")]);   // reset a left-over timer
     await writeUnits(s);
@@ -575,7 +604,7 @@ async function findLeftovers() {
   const groups = new Map();
   for (const n of names) {
     if (n.startsWith(UNIT_PREFIX)) {
-      const id = n.slice(UNIT_PREFIX.length).replace(/(\.health)?\.(service|timer)$/, "");
+      const id = n.slice(UNIT_PREFIX.length).replace(/(\.health|\.hold)?\.(service|timer)$/, "");
       if (managed.some(m => m.id === id)) continue;
       const text = await read(n);
       if (!text.startsWith("# Managed by Boot Stack Manager")) continue;
@@ -594,6 +623,9 @@ async function findLeftovers() {
   return [...groups.values()];
 }
 async function deleteUnits(files) {
+  for (const n of files.filter(f => f.startsWith(UNIT_PREFIX) && f.endsWith(".hold.service"))) await removeHoldFile(n);
+  files = files.filter(f => !f.endsWith(".hold.service"));
+  if (!files.length) return;
   // timers first, so nothing fires while its service is being removed
   for (const n of [...files].sort((a, b) => b.endsWith(".timer") - a.endsWith(".timer"))) await host(["systemctl", "disable", "--now", n]);
   await must(["rm", "-f", ...files.map(n => `${UNIT_DIR}/${n}`)]);
@@ -652,7 +684,13 @@ app.post("/api/stacks/:id/stop", wrap(async req => {
 app.post("/api/stacks/:id/timer", wrap(async req => {
   const s = getStack(req.params.id);
   if (req.body.enabled === true) { await writeUnits(s, ["timer"]); await must(["systemctl", "enable", unit(s.id, "timer")]); }
-  else await must(["systemctl", "disable", "--now", unit(s.id, "timer")]);
+  else {
+    await must(["systemctl", "disable", "--now", unit(s.id, "timer")]);
+    const config = readStacks();   // without the timer, a held stack would never start
+    await removeHold(s.id);
+    delete config.stacks.find(x => x.id === s.id).hold;
+    writeStacks(config);
+  }
   return {};
 }));
 app.post("/api/stacks/:id/delay", wrap(async req => {
@@ -684,6 +722,27 @@ app.post("/api/stacks/:id/health", wrap(async req => {
   writeStacks(config);
   return {};
 }));
+app.post("/api/stacks/:id/hold", wrap(async req => {
+  const config = readStacks();
+  const s = config.stacks.find(x => x.id === req.params.id);
+  if (!s) throw new Error("Stack not found.");
+  if (req.body && req.body.enabled === true) {
+    const t = await host(["systemctl", "show", unit(s.id, "timer"), "-p", "UnitFileState"]);
+    if (!/^enabled/.test(kv(t.out).UnitFileState || "")) throw new Error("Enable the boot timer first, or the stack would stay off after a reboot.");
+    const ids = (await must([DOCKER_BIN, "ps", "-a", "-q", "--filter", `label=com.docker.compose.project=${s.project.toLowerCase()}`])).split("\n").filter(Boolean);
+    if (ids.length && (await must([DOCKER_BIN, "inspect", "-f", "{{.HostConfig.RestartPolicy.Name}}", ...ids])).split("\n").includes("always"))
+      throw new Error('A container uses restart: always, which starts at boot anyway. Change it to "unless-stopped" first.');
+    await writeUnits(s, ["hold.service"]);
+    await must(["systemctl", "enable", unit(s.id, "hold.service")]);
+    await must(["systemctl", "start", unit(s.id, "hold.service")]);
+    s.hold = true;
+  } else {
+    await removeHold(s.id);
+    delete s.hold;
+  }
+  writeStacks(config);
+  return {};
+}));
 app.get("/api/stacks/:id/containers", wrap(async req => {
   const s = getStack(req.params.id);
   const out = await must([DOCKER_BIN, "ps", "-a", "--filter", `label=com.docker.compose.project=${s.project.toLowerCase()}`, "--format", "{{.Names}}|{{.Status}}"]);
@@ -701,6 +760,7 @@ app.delete("/api/stacks/:id", wrap(async req => {
   if (!s) throw new Error("Stack not found.");
   await host(["systemctl", "disable", "--now", unit(s.id, "timer")]);
   await removeHealth(s.id);
+  await removeHold(s.id);
   await host(["rm", "-f", unitPath(s.id, "service"), unitPath(s.id, "timer")]);
   await Promise.all([host(["systemctl", "daemon-reload"]), host(["systemctl", "reset-failed", unit(s.id, "service")])]);
   config.stacks = config.stacks.filter(x => x.id !== s.id);
