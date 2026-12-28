@@ -502,7 +502,7 @@ function stackRow(s){
   if(s.healthMin)chips.push(s.healthFailed?chip('off','Health check failed'):s.healthActive?chip('info',`Health check ${s.healthMin} min`):chip('unknown','Health check paused'));
   const btn=(act,label,cls='secondary')=>`<button class="btn ${cls}" type="button" data-act="${act}" data-id="${esc(s.id)}">${label}</button>`;
   return `<article class="stk" data-id="${esc(s.id)}"><button type="button" class="drag" title="Drag to reorder" aria-label="Reorder ${esc(s.name)}: drag, or use the up and down arrow keys"><svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor" aria-hidden="true"><circle cx="4" cy="3" r="1.6"/><circle cx="10" cy="3" r="1.6"/><circle cx="4" cy="9" r="1.6"/><circle cx="10" cy="9" r="1.6"/><circle cx="4" cy="15" r="1.6"/><circle cx="10" cy="15" r="1.6"/></svg></button><div class="stk-head"><div style="min-width:0"><div class="name">${esc(s.name)}</div><div class="meta mono">${esc(s.composeFile)}</div><div class="meta">Project <b>${esc(s.project)}</b> · starts ${esc(fmtMin(s.delaySec))} after boot${s.lastRun?` · last run ${esc(s.lastRun)}`:''}</div></div><div class="chips">${chips.join('')}</div></div>
-  <div class="actions">${btn('start','▶ Start now','')}${btn('stop','■ Stop')}${btn('logs','Logs')}${btn('timer',s.timerEnabled?'Disable timer':'Enable timer')}${btn('delay','Change delay')}${btn('health','Health check')}${btn('remove','Remove','danger')}</div></article>`;
+  <div class="actions">${btn('start','▶ Start','')}${btn('stop','■ Stop')}${btn('logs','Logs')}${btn('timer',s.timerEnabled?'Disable':'Enable')}${btn('delay','Delay')}${btn('health','Health')}${btn('hold',s.hold?'Hold: On':'Hold: Off')}${btn('remove','<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Remove"><title>Remove</title><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg>','danger')}</div></article>`;
 }
 function render(d){
   const w=$('#storageWarn');w.hidden=!d.storageProblem;w.textContent=d.storageProblem?'Storage problem: '+d.storageProblem+' The manager is using its last known stacks and tried to save them again. Check the ./data folder.':'';
@@ -531,6 +531,9 @@ $('#stacks').addEventListener('click',async e=>{
     if(act==='start'){b.disabled=true;await call(`/api/stacks/${id}/start`);openLogs(id);setTimeout(()=>{if(logId===id)loadLogs();refresh()},3000)}
     else if(act==='stop'){if(!await askConfirm(`Stop all containers of “${s.name}”?\n\nThis runs docker compose stop. Your data is kept and the boot timer is not changed.`,{title:'Stop stack',confirmText:'Stop',tone:'warn'}))return;b.disabled=true;b.textContent='Stopping…';await call(`/api/stacks/${id}/stop`)}
     else if(act==='timer')await call(`/api/stacks/${id}/timer`,'POST',{enabled:!s.timerEnabled});
+    else if(act==='hold'){
+      if(!s.hold&&!await askConfirm(`Keep “${s.name}” off after a reboot until its timer runs?\n\nIts containers are stopped at every shutdown. Needs restart: unless-stopped or no. A power cut skips the stop.`,{title:'Hold until timer',confirmText:'Turn on'}))return;
+      b.disabled=true;await call(`/api/stacks/${id}/hold`,'POST',{enabled:!s.hold})}
     else if(act==='health'){
       const ask=async(message,value,placeholder,confirmText='Next')=>{const r=await showDialog({title:'Health check',message,confirmText,cancelText:'Cancel',input:{value,placeholder,max:300}});return r===false?null:r===true?'':r};
       const every=await ask('Check every how many minutes? Enter 0 to turn the check off.',String(s.healthMin||5),'Minutes');

@@ -34,7 +34,7 @@ journalctl -u owncloud.service -n 20
 
 ## What's new in v2.5
 
-- **Hold** (per stack): stops the containers at shutdown, so `restart: unless-stopped` does not start them before the boot timer. It does not work with `restart: always`, and a power cut skips the stop. Disabling the boot timer turns it off.
+- **Hold until timer** (per stack): stops the containers at shutdown, so `restart: unless-stopped` does not start them before the boot timer. It does not work with `restart: always`, and a power cut skips the stop. Disabling the boot timer turns it off.
 
 ## What's new in v2.4
 
