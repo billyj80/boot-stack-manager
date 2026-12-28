@@ -565,7 +565,55 @@ async function detectExisting() {
   items.sort((a, b) => a.name.localeCompare(b.name));
   return items;
 }
-app.get("/api/detected", wrap(async () => ({ items: await detectExisting() })));
+// Leftover units that no stack card shows: our own units for a stack missing from stacks.json,
+// and hand-written compose units for a stack that is already managed here.
+async function findLeftovers() {
+  const managed = readStacks().stacks;
+  const found = await host(["find", UNIT_DIR, "-maxdepth", "1", "-type", "f", "(", "-name", "*.service", "-o", "-name", "*.timer", ")"]);
+  const names = found.out.split("\n").filter(Boolean).map(f => path.basename(f)).sort();
+  const read = async n => (await host(["cat", `${UNIT_DIR}/${n}`])).out;
+  const groups = new Map();
+  for (const n of names) {
+    if (n.startsWith(UNIT_PREFIX)) {
+      const id = n.slice(UNIT_PREFIX.length).replace(/(\.health)?\.(service|timer)$/, "");
+      if (managed.some(m => m.id === id)) continue;
+      const text = await read(n);
+      if (!text.startsWith("# Managed by Boot Stack Manager")) continue;
+      const g = groups.get(id) || { key: `bsm:${id}`, name: id, note: "Not in the app's list", files: [] };
+      g.files.push(n);
+      groups.set(id, g);
+    } else if (n.endsWith(".service")) {
+      const p = parseComposeExec(await read(n));
+      if (!p || !managed.some(m => m.composeFile === p.composeFile || m.project.toLowerCase() === p.project.toLowerCase())) continue;
+      const files = [n];
+      const timer = n.replace(/\.service$/, ".timer");
+      if (names.includes(timer) && !/^Unit=/m.test(await read(timer))) files.push(timer);
+      groups.set(n, { key: `unit:${n}`, name: n.replace(/\.service$/, ""), note: "Old hand-written unit, already managed here", files });
+    }
+  }
+  return [...groups.values()];
+}
+async function deleteUnits(files) {
+  // timers first, so nothing fires while its service is being removed
+  for (const n of [...files].sort((a, b) => b.endsWith(".timer") - a.endsWith(".timer"))) await host(["systemctl", "disable", "--now", n]);
+  await must(["rm", "-f", ...files.map(n => `${UNIT_DIR}/${n}`)]);
+  await must(["systemctl", "daemon-reload"]);
+  await host(["systemctl", "reset-failed", ...files]);
+}
+app.get("/api/detected", wrap(async () => ({ items: await detectExisting(), leftovers: await findLeftovers() })));
+app.post("/api/detected/delete", wrap(async req => {
+  const b = req.body || {};
+  // Only units found by a fresh scan can be deleted, never a file name sent by the browser.
+  let files;
+  if (b.key) files = (await findLeftovers()).find(l => l.key === b.key)?.files;
+  else {
+    const f = (await detectExisting()).find(i => i.service === b.service);
+    if (f) files = [f.service, f.timer].filter(Boolean);
+  }
+  if (!files) throw new Error("Those unit files are no longer found. Rescan and try again.");
+  await deleteUnits(files);
+  return {};
+}));
 app.post("/api/detected/import", wrap(async req => {
   const b = req.body || {};
   const found = (await detectExisting()).find(i => i.composeFile === b.composeFile && i.project === b.project);

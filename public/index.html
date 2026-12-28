@@ -196,7 +196,7 @@ body.drag-active,body.drag-active *{cursor:grabbing!important;user-select:none!i
 <div class="notice" id="storageWarn" hidden style="margin:0 0 18px;background:#3a2a18;border-color:#7a5320;color:#f2d3a0"></div>
 <div class="grid">
 <section class="panel"><h2>Boot stacks</h2><div class="stacks" id="stacks"><div class="empty">Loading stacks…</div></div>
-<div class="detect" id="detectBox" hidden><div class="detect-head"><h3>Found on this host</h3><button class="btn secondary" type="button" id="rescanBtn">Rescan</button></div><p class="hint">These stacks already start after boot through your own systemd timer. Import one to manage it here.</p><div class="stacks" id="detected"></div></div></section>
+<div class="detect" id="detectBox" hidden><div class="detect-head"><h3>Found on this host</h3><button class="btn secondary" type="button" id="rescanBtn">Rescan</button></div><p class="hint">Your own boot timers, which you can import, and leftover units that you can delete.</p><div class="stacks" id="detected"></div></div></section>
 <section class="panel"><h2>Add stack</h2>
 <form id="addForm">
 <label>Compose file<div class="fileline"><input name="composeFile" id="composeFile" placeholder="/DATA/.casaos/apps/cloud-owncloud/docker-compose.yml" autocomplete="off" spellcheck="false" required><button class="btn secondary" type="button" id="browseBtn">Browse</button></div></label>
@@ -564,17 +564,34 @@ let detectedData=[];
 function detectedRow(d,i){
   const chips=[chip('info','Hand-written unit'),d.timerEnabled?chip('','Timer on'):chip('unknown','Timer off')];
   return `<article class="stk found"><div class="stk-head"><div style="min-width:0"><div class="name">${esc(d.name)}</div><div class="meta mono">${esc(d.composeFile)}</div><div class="meta">Project <b>${esc(d.project)}</b> · ${esc(d.service)} + ${esc(d.timer)} · starts ${esc(fmtMin(d.delaySec))} after boot</div></div><div class="chips">${chips.join('')}</div></div>
-  <div class="actions"><button class="btn" type="button" data-import="${i}">＋ Import</button></div></article>`;
+  <div class="actions"><button class="btn" type="button" data-import="${i}">＋ Import</button><button class="btn danger" type="button" data-del="${i}">Delete</button></div></article>`;
+}
+let leftoverData=[];
+function leftoverRow(l,i){
+  return `<article class="stk found"><div class="stk-head"><div style="min-width:0"><div class="name">${esc(l.name)}</div><div class="meta mono">${l.files.map(esc).join('<br>')}</div></div><div class="chips">${chip('unknown','Leftover')}</div></div><div class="meta">${esc(l.note)}</div>
+  <div class="actions"><button class="btn danger" type="button" data-left="${i}">Delete</button></div></article>`;
 }
 async function loadDetected(){
   try{
-    const r=await api('/api/detected');detectedData=r.items;
-    $('#detectBox').hidden=!detectedData.length;
-    $('#detected').innerHTML=detectedData.map(detectedRow).join('');
+    const r=await api('/api/detected');detectedData=r.items;leftoverData=r.leftovers||[];
+    $('#detectBox').hidden=!(detectedData.length+leftoverData.length);
+    $('#detected').innerHTML=detectedData.map(detectedRow).join('')+leftoverData.map(leftoverRow).join('');
   }catch(e){}
 }
-$('#rescanBtn').addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Scanning…';await loadDetected();b.disabled=false;b.textContent='Rescan';if(!detectedData.length)await showDialog({title:'Nothing new found',message:'No unmanaged stacks with a boot delay were found on this host.'})});
+$('#rescanBtn').addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Scanning…';await loadDetected();b.disabled=false;b.textContent='Rescan';if(!detectedData.length&&!leftoverData.length)await showDialog({title:'Nothing new found',message:'No unmanaged stacks or leftover units were found on this host.'})});
 $('#detected').addEventListener('click',async e=>{
+  const x=e.target.closest('button[data-del],button[data-left]');
+  if(x){
+    const l=x.dataset.left!==undefined?leftoverData[Number(x.dataset.left)]:null;
+    const d=l?null:detectedData[Number(x.dataset.del)];
+    if(!l&&!d)return;
+    const files=l?l.files:[d.service,d.timer].filter(Boolean);
+    if(!await askConfirm(`Delete these unit files from the host?\n\n${files.join('\n')}\n\nThis cannot be undone. Containers and data are not touched.`,{title:'Delete units',confirmText:'Delete',tone:'danger'}))return;
+    x.disabled=true;
+    try{await call('/api/detected/delete','POST',l?{key:l.key}:{service:d.service})}
+    catch(err){await showAlert(err.message,{title:'Could not delete'})}
+    refresh();return;
+  }
   const b=e.target.closest('button[data-import]');if(!b)return;
   const d=detectedData[Number(b.dataset.import)];if(!d)return;
   const unitNote=d.timerEnabled?`\n\nYour existing timer ${d.timer} will be switched off so the stack is not started twice. The old unit files are left in place.`:'';

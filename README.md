@@ -28,6 +28,10 @@ systemctl start owncloud.service
 journalctl -u owncloud.service -n 20
 ```
 
+## What's new in v2.4
+
+- **Delete leftovers**: **Found on this host** now also lists leftover units (our own units missing from the app, and old hand-written units for a managed stack), each with a **Delete** button. Detected timers can be deleted too.
+
 ## What's new in v2.3
 
 **Quicker sign-in**
